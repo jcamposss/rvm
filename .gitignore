@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.data/
+.env
+.env.*
+!.env.example
+coverage/
+playwright-report/
+test-results/
+*.log
+*.tsbuildinfo
+# Dados reais da empresa nunca entram no repositório
+*.xlsx
+*.xls
+*.rar

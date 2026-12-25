@@ -1,0 +1,31 @@
+services:
+  banco:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rrvm
+      POSTGRES_DB: rrvm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes: [banco:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rrvm"]
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      banco: { condition: service_healthy }
+    environment:
+      # Use só letras e números na senha: ela vai dentro da URL.
+      DATABASE_URL: postgres://rrvm:${POSTGRES_PASSWORD}@banco:5432/rrvm
+      APP_URL: ${APP_URL:?defina APP_URL no .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_SENHA_INICIAL: ${ADMIN_SENHA_INICIAL:-}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes: [arquivos:/dados]
+    ports: ["127.0.0.1:3333:3333"] # HTTPS fica no proxy à frente
+volumes:
+  banco:
+  arquivos:

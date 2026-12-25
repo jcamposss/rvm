@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import { mesDe, somarMeses } from '@rrvm/shared';
+import { api, assinar, aviso, dialogo, em, entrar, escolher, fecharTudo, hoje, osPronta, parteCampo, visita } from './apoio.ts';
+
+test.afterEach(fecharTudo);
+
+test('contrato mensal: um escopo por mês, meses futuros ocultos e encerramento', async ({ browser }) => {
+  const p = await entrar(browser, 'comercial');
+  await p.goto('/propostas/nova');
+  await escolher(p, 'Cliente', 'Papel');
+  await p.getByLabel('Tipo', { exact: true }).selectOption('CONTRATO');
+  await p.getByLabel('Primeiro mês').fill(mesDe(hoje));
+  await p.getByLabel('Quantidade de meses').fill('6');
+  await p.getByLabel('Válida até').fill(em(10));
+  await p.getByLabel('Serviço 1').selectOption({ label: 'Insp.' });
+  await p.getByLabel('Valor unitário').fill('1.000,00');
+  await expect(p.locator('dl').filter({ hasText: 'Subtotal' })).toContainText(/Total por mês\s*R\$\s1\.000,00\s*Total de 6 meses\s*R\$\s6\.000,00/);
+  await p.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await p.getByRole('button', { name: 'Marcar como enviada' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Registrar envio' }).click();
+  await p.getByRole('button', { name: 'Aprovar' }).click();
+  await expect(p.getByRole('dialog')).toContainText(/6 escopos, no valor de R\$\s6\.000,00/);
+  await p.getByRole('dialog').getByRole('button', { name: 'Aprovar' }).click();
+  await expect(p.getByRole('link', { name: /Abrir OS-/ })).toBeVisible();
+  const proposta = p.url();
+  const numero = (await p.getByRole('heading', { level: 1 }).innerText()).match(/\d+/)![0];
+  const lista = (q: string) => api<{ total: number; itens: { codigo: string }[] }>(p, 'GET', `/escopos?q=${numero}&${q}`);
+  const [visiveis, todos] = [(await lista('')).corpo, (await lista('incluirFuturos=true')).corpo];
+  expect(todos.total).toBe(6);
+  expect(visiveis.total).toBeLessThanOrEqual(2);
+  expect(todos.itens.every((e) => /^\d+A-[A-Z]{3}\d{2}$/.test(e.codigo))).toBe(true);
+  await p.goto(`/planejamento?visao=lista&q=${numero}&incluirFuturos=true`);
+  await expect(p.getByRole('row')).toHaveCount(7);
+  await p.goto(proposta);
+  await p.getByRole('button', { name: 'Encerrar contrato' }).click();
+  await p.getByLabel('A partir de').fill(somarMeses(mesDe(hoje), 2));
+  await p.getByLabel('Motivo').fill('Cliente encerrou a unidade');
+  await dialogo(p, 'Encerrar contrato').getByRole('button', { name: 'Encerrar contrato' }).click();
+  await aviso(p, 'Contrato encerrado');
+  expect((await api<{ total: number }>(p, 'GET', `/escopos?q=${numero}&incluirFuturos=true&status=cancelado`)).corpo.total).toBe(4);
+  expect(p.erros).toEqual([]);
+});
+
+test('serviço administrativo: conclui sem visita e vai direto à Controladoria', async ({ browser }) => {
+  const a = await entrar(browser, 'admin');
+  const { escopos } = await osPronta(a, { servico: 'Acerto de NF', relatorios: 0, valor: 5000 });
+  const p = await entrar(browser, 'suporte');
+  await p.goto(`/escopos/${escopos[0]!.id}`);
+  await expect(p.getByRole('link', { name: 'Agendar visita' })).toHaveCount(0);
+  await p.getByRole('button', { name: 'Concluir', exact: true }).click();
+  await dialogo(p, 'Concluir sem visita em campo').getByRole('button', { name: 'Concluir' }).click();
+  await aviso(p, 'Escopo concluído');
+  await expect(p.getByText('Finalizado', { exact: true }).first()).toBeVisible();
+  const { corpo } = await api<{ total: number }>(a, 'GET', `/faturamento?q=${escopos[0]!.codigo}`);
+  expect(corpo.total).toBe(1);
+  expect(p.erros).toEqual([]);
+});
+
+test('cliente ausente: conclui com motivo, OS fica com assinatura pendente e aceita a via assinada depois', async ({ browser }) => {
+  const a = await entrar(browser, 'admin');
+  const { os } = await osPronta(a);
+  const v = await visita(a, os);
+  const p = await entrar(browser, 'tecnico', { celular: true });
+  await p.goto(`/campo/${v.id}`);
+  await p.getByRole('button', { name: 'Iniciar' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Iniciar' }).click();
+  await parteCampo(p, /Checklist/);
+  await expect(p.getByRole('checkbox').first()).toBeVisible();
+  for (const caixa of await p.getByRole('checkbox').all()) await caixa.check();
+  await parteCampo(p, /Serviço executado/);
+  await p.getByLabel('O que foi feito').fill('Inspeção feita, cliente fora.');
+  await p.getByLabel('Relatórios').fill('1');
+  await p.getByRole('button', { name: 'Pôr 0 nos vazios' }).click();
+  await parteCampo(p, /Assinaturas/);
+  await p.getByRole('button', { name: 'Assinar', exact: true }).first().click();
+  await assinar(p);
+  await p.getByRole('button', { name: 'Confirmar assinatura' }).click();
+  // Sem assinatura nem dispensa: a tela diz o que falta e leva até lá.
+  await p.getByRole('button', { name: /Concluir \(faltam 1\)/ }).click();
+  await dialogo(p, 'Antes de concluir').getByRole('button', { name: /assinatura do cliente/ }).click();
+  await p.getByRole('button', { name: 'Cliente não vai assinar' }).click();
+  const d = dialogo(p, 'Concluir sem assinatura do cliente');
+  await expect(d.getByRole('button', { name: 'Registrar' })).toBeDisabled();
+  await d.getByLabel('Por quê?').selectOption({ index: 1 });
+  await d.getByLabel('Explique').fill('Contato saiu antes do fim');
+  await d.getByRole('button', { name: 'Registrar' }).click();
+  await p.getByRole('button', { name: 'Concluir', exact: true }).click();
+  await dialogo(p, 'Concluir atendimento').getByRole('button', { name: 'Concluir' }).click();
+  await expect(p.getByText('Atendimento concluído')).toBeVisible();
+  await expect(p.getByText('Tudo enviado')).toBeVisible();
+
+  const q = await entrar(browser, 'planejamento');
+  await q.goto(`/atendimentos/${v.id}`);
+  await expect(q.getByText('Falta assinatura do cliente')).toBeVisible();
+  await expect(q.getByText('Contato saiu antes do fim')).toBeVisible();
+  await q.getByRole('button', { name: 'Anexar via assinada' }).click();
+  await q.getByLabel('Arquivo').setInputFiles({ name: 'via.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+  await q.getByRole('dialog').getByRole('button', { name: 'Anexar', exact: true }).click();
+  await aviso(q, 'Via assinada anexada');
+  await expect(q.getByText('Falta assinatura do cliente')).toHaveCount(0);
+  expect([p.erros, q.erros]).toEqual([[], []]);
+});

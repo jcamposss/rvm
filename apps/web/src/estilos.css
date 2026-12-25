@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Archivo"; src: url("./fontes/archivo.woff2") format("woff2");
+  font-weight: 100 900; font-stretch: 62% 125%; font-style: normal; font-display: swap;
+}
+
+/* Cores da marca com papéis fixos. `marca` preenche; `elo` é texto e link. */
+:root {
+  color-scheme: light;
+  --fundo: #f1f4f7; --folha: #ffffff; --realce: #e7edf3; --linha: #d0d9e2; --controle: #75879a;
+  --tinta: #14222f; --tinta2: #4a5b6b;
+  --serie: #386799; --marca: #386799; --marca-forte: #2a5079; --elo: #2f5c8c; --azul-bg: #e1ebf5; --azul: #2a5079;
+  --verde: #366a0e; --verde-bg: #e3f1d7; --verde-cheio: #57a020;
+  --amarelo: #6f5200; --amarelo-bg: #fdf1c4; --amarelo-cheio: #f4c92e;
+  --vermelho: #a8231c; --vermelho-bg: #fbe5e2; --vermelho-cheio: #b9322a;
+}
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #0e1822; --folha: #152330; --realce: #1f3141; --linha: #2d4256; --controle: #6f879d;
+  --tinta: #e9eff5; --tinta2: #a9b9c8;
+  --serie: #5f97d0; --marca: #386799; --marca-forte: #4a7fb8; --elo: #93bfe9; --azul-bg: #1c3853; --azul: #b5d5f3;
+  --verde: #a3d777; --verde-bg: #1f3815; --verde-cheio: #6cb731;
+  --amarelo: #f6d560; --amarelo-bg: #3b3208; --amarelo-cheio: #f4c92e;
+  --vermelho: #ffaca3; --vermelho-bg: #482320; --vermelho-cheio: #c94239;
+}
+
+@theme inline {
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --color-fundo: var(--fundo); --color-folha: var(--folha); --color-realce: var(--realce); --color-linha: var(--linha); --color-controle: var(--controle);
+  --color-tinta: var(--tinta); --color-tinta2: var(--tinta2);
+  --color-marca: var(--marca); --color-marca-forte: var(--marca-forte); --color-elo: var(--elo); --color-azul: var(--azul); --color-azul-bg: var(--azul-bg);
+  --color-verde: var(--verde); --color-verde-bg: var(--verde-bg); --color-verde-cheio: var(--verde-cheio);
+  --color-amarelo: var(--amarelo); --color-amarelo-bg: var(--amarelo-bg); --color-amarelo-cheio: var(--amarelo-cheio);
+  --color-vermelho: var(--vermelho); --color-vermelho-bg: var(--vermelho-bg); --color-vermelho-cheio: var(--vermelho-cheio);
+}
+
+@layer base {
+  html { background: var(--fundo); color: var(--tinta); -webkit-text-size-adjust: 100%; }
+  body { font-size: 0.9375rem; line-height: 1.45; font-feature-settings: "tnum"; overflow-wrap: break-word; }
+  /* Títulos condensados e pesados, na voz do letreiro do logo. */
+  h1, h2, h3 { font-stretch: 80%; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+  h1 { font-size: 1.75rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.0625rem; }
+  :focus-visible { outline: 3px solid var(--elo); outline-offset: 2px; border-radius: 3px; }
+  button, summary, [role="button"], label:has(input[type="checkbox"], input[type="radio"]) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  dialog::backdrop { background: rgb(8 17 26 / 0.6); }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+  @media print { nav, header[data-topo], [data-nao-imprimir] { display: none !important; } }
+}
+@utility condensado { font-stretch: 78%; }
+@utility controle {
+  min-height: 2.75rem; width: 100%; border: 1px solid var(--controle); border-radius: 4px; background: var(--folha); color: var(--tinta);
+  padding: 0.5rem 0.75rem; font-size: 1rem;
+  &::placeholder { color: var(--tinta2); opacity: 1; }
+  &[aria-invalid="true"] { border-color: var(--vermelho); border-width: 2px; }
+  &:disabled { background: var(--realce); color: var(--tinta2); }
+  @media (width >= 64rem) { min-height: 2.5rem; font-size: 0.9375rem; }
+}
+@utility toque { min-height: 2.75rem; min-width: 2.75rem; @media (width >= 64rem) { min-height: 2.25rem; min-width: 2.25rem; } }
+@keyframes carregar { 50% { opacity: 0.45; } }
+@keyframes girar { to { transform: rotate(1turn); } }

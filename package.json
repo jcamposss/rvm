@@ -1,0 +1,34 @@
+{
+  "name": "rrvm",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @rrvm/api\" \"npm run dev -w @rrvm/web\"",
+    "build": "npm run build -w @rrvm/web && npm run build -w @rrvm/api",
+    "start": "node --env-file-if-exists=.env apps/api/dist/server.js",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces && tsc -p e2e",
+    "db:generate": "npm run db:generate -w @rrvm/api",
+    "db:seed": "npm run db:seed -w @rrvm/api --",
+    "criar-admin": "npm run criar-admin -w @rrvm/api --",
+    "importar": "npm run importar -w @rrvm/api --",
+    "e2e": "npm run build && playwright test -c e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
