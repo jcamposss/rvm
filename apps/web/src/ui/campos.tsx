@@ -1,4 +1,4 @@
-import { type Desconto, formatarReais, lerReais } from '@rrvm/shared';
+import { cnpjValido, cpfCnpjValido, type Desconto, formatarCpfCnpj, formatarReais, lerReais, limparDocumento } from '@rrvm/shared';
 import { createContext, type FormEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { Erros } from '../nucleo/consulta.ts';
 import { useAtrasado } from '../nucleo/filtros.ts';
@@ -50,12 +50,30 @@ export function Campo({ rotulo, nome, ajuda, obrigatorio, desligado, className, 
     </div>
   );
 }
-type Txt = Base & { valor: string | null | undefined; aoMudar: (v: string) => void; tipo?: 'text' | 'email' | 'tel' | 'password' | 'date' | 'time' | 'month' | 'datetime-local'; linhas?: number; max?: number; autoComplete?: string; exemplo?: string; min?: string; maximo?: string; modo?: 'numeric'; foco?: boolean };
-export function Texto({ valor, aoMudar, tipo = 'text', linhas, max, autoComplete, exemplo, min, maximo, modo, foco, ...b }: Txt) {
+type Txt = Base & { valor: string | null | undefined; aoMudar: (v: string) => void; tipo?: 'text' | 'email' | 'tel' | 'password' | 'date' | 'time' | 'month' | 'datetime-local'; linhas?: number; max?: number; autoComplete?: string; exemplo?: string; min?: string; maximo?: string; modo?: 'numeric'; foco?: boolean; /** Confere ao sair do campo e escreve com a pontuação. */ documento?: 'cpfCnpj' | 'cnpj' };
+/** Erro que dá para ver sem o servidor. Vazio não é erro aqui: campo obrigatório só é cobrado ao salvar. */
+export function erroAoSair(valor: string, tipo?: string, documento?: Txt['documento']): string | null {
+  const v = valor.trim();
+  if (!v) return null;
+  if (tipo === 'email' && !/^\S+@\S+\.\S+$/.test(v)) return 'Escreva o e-mail completo, como nome@empresa.com.br';
+  if (documento === 'cnpj' && !cnpjValido(limparDocumento(v))) return 'CNPJ inválido. Confira os números';
+  if (documento === 'cpfCnpj' && !cpfCnpjValido(v)) return 'CPF ou CNPJ inválido. Confira os números';
+  return null;
+}
+export function Texto({ valor, aoMudar, tipo = 'text', linhas, max, autoComplete, exemplo, min, maximo, modo, foco, documento, ...b }: Txt) {
+  const [erro, setErro] = useState<string | null>(null);
+  const confere = tipo === 'email' || !!documento;
+  const mexeu = useRef(false);
+  const sair = () => {
+    const v = valor ?? '', e = erroAoSair(v, tipo, documento);
+    setErro(e);
+    // Só passar pelo campo não muda nada, para a tela não achar que há algo a salvar.
+    if (documento && mexeu.current && v.trim() && !e && formatarCpfCnpj(limparDocumento(v)) !== v) aoMudar(formatarCpfCnpj(limparDocumento(v)));
+  };
   return (
-    <Campo {...b}>{(p) => linhas
+    <Campo {...b} erroLocal={erro ?? undefined}>{(p) => linhas
       ? <textarea {...p} rows={linhas} maxLength={max} value={valor ?? ''} placeholder={exemplo} onChange={(e) => aoMudar(e.target.value)} className="controle" />
-      : <input {...p} type={tipo} maxLength={max} value={valor ?? ''} min={min} max={maximo} placeholder={exemplo} inputMode={modo} autoFocus={foco} autoComplete={autoComplete ?? 'off'} onChange={(e) => aoMudar(e.target.value)} className="controle" />}
+      : <input {...p} type={tipo} maxLength={max} value={valor ?? ''} min={min} max={maximo} placeholder={exemplo} inputMode={modo} autoFocus={foco} autoComplete={autoComplete ?? 'off'} onChange={(e) => { mexeu.current = true; setErro(null); aoMudar(e.target.value); }} onBlur={confere ? sair : undefined} className="controle" />}
     </Campo>
   );
 }

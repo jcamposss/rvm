@@ -17,7 +17,7 @@ export function Dialogo({ aberto, titulo, aoFechar, children, largo, rodape, sem
   if (!aberto) return null;
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); if (e.target === e.currentTarget) aoFechar(); }}
-      className={juntar('m-0 mt-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[10px] border border-linha bg-folha p-0 text-tinta open:flex sm:m-auto sm:rounded-[6px]', largo ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
+      className={juntar('m-0 mt-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[10px] border border-linha bg-folha p-0 text-tinta open:flex open:animate-[subir_0.18s_ease-out] sm:m-auto sm:rounded-[6px]', largo ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
       <div className="flex items-start justify-between gap-3 border-b border-linha py-2 pr-2 pl-5"><h2 id={id} className="py-2">{titulo}</h2>{!semFechar && <BotaoIcone icone="fechar" rotulo="Fechar" onClick={aoFechar} />}</div>
       <div className="grid gap-4 overflow-y-auto px-5 py-4">{children}</div>
       {rodape && <div className="flex flex-wrap-reverse justify-end gap-2 border-t border-linha px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:*:flex-1">{rodape}</div>}

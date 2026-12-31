@@ -82,6 +82,9 @@ test('equipamento escolhido na proposta chega ao técnico, e a visita entra no h
   await t.getByRole('button', { name: 'Concluir', exact: true }).click();
   await dialogo(t, 'Concluir atendimento').getByRole('button', { name: 'Concluir' }).click();
   await expect(t.getByText('Tudo enviado')).toBeVisible({ timeout: 30_000 });
+  // O botão fica no fim da tela; quem conclui precisa ver que terminou.
+  await expect(t.getByText('Atendimento concluído')).toBeInViewport();
+  if (foto('eq-concluido')) { await t.waitForTimeout(800); await t.screenshot(foto('eq-concluido')!); }
 
   // O escritório vê o que foi respondido e cadastra o que foi digitado.
   await expect.poll(async () => (await api<{ equipamentos: unknown[] }>(p, 'GET', `/atendimentos/${at.id}`)).corpo.equipamentos.length).toBe(3);
