@@ -21,9 +21,13 @@ Nem todo documento de SST é sensível: um laudo de ruído do ambiente, sem nome
 
 **Governança.** Manter registro das operações de tratamento (art. 37), indicar encarregado e divulgar seu contato (art. 41). Há regras simplificadas para agentes de pequeno porte (Resolução CD/ANPD 2/2022): **enquadramento da RRVM a confirmar**.
 
+**Servidor no exterior.** A hospedagem fica na União Europeia, reconhecida como adequada pela Resolução CD/ANPD 32/2026 ([ANPD][anpd-int]), o que permite a transferência pelo art. 33, I.
+
+**Documentos.** Rascunhos de política, canal, plano de vazamento e demais textos em [docs/lgpd](lgpd/README.md).
+
 **Segurança.** Medidas técnicas e administrativas desde a concepção do produto (art. 46, § 2º). Quem viola a lei e causa dano responde por ele; o operador pode responder solidariamente (art. 42).
 
-**Incidente.** Comunicar à ANPD e aos titulares o que possa causar risco ou dano relevante (art. 48). O prazo de 3 dias úteis e a guarda do registro por 5 anos, da Resolução CD/ANPD 15/2024, estão **a confirmar** na [página da ANPD][anpd-inc]. Recomendação: definir já quem decide, quem comunica e como extrair os registros de acesso.
+**Incidente.** Comunicar à ANPD e aos titulares o que possa causar risco ou dano relevante (art. 48). A Resolução CD/ANPD 15/2024 prevê 3 dias úteis para comunicar, 20 dias úteis para complementar e guarda do registro por no mínimo 5 anos, segundo [resumo de escritório][mf-inc] consultado em 31/12/2026; texto oficial **a conferir** na [página da ANPD][anpd-inc]. Prazo em dobro para pequeno porte: as fontes divergem, **a confirmar**. Recomendação: definir já quem decide, quem comunica e como extrair os registros de acesso.
 
 ## 2. Assinatura desenhada no celular
 - **Tem valor possível, mas não presunção automática.** A presunção do art. 10, § 1º, da [MP 2.200-2/2001][mp2200] é para certificado ICP-Brasil. O § 2º admite outro meio de provar autoria e integridade, se aceito pelas partes ou por quem recebe o documento.
@@ -106,6 +110,8 @@ Atenção à [Lei 9.609/1998][l9609]: em contrato destinado ao desenvolvimento, 
 
 [lgpd]: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
 [anpd-inc]: https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis/comunicacao-de-incidentes-de-seguranca
+[mf-inc]: https://www.mattosfilho.com.br/unico/regulamento-incidente-seguranca/
+[anpd-int]: https://www.gov.br/anpd/pt-br/assuntos/assuntos-internacionais/transferencia-internacional-de-dados
 [mp2200]: https://www.planalto.gov.br/ccivil_03/mpv/antigas_2001/2200-2.htm
 [l14063]: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2020/lei/l14063.htm
 [cc]: https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm
