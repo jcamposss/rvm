@@ -1,7 +1,7 @@
 import {
   type CampoAtendimento, type CampoLista, equipamentosDaVisita, type EquipamentoRef, formatarDataHora, hojeSP, pendenciasParaConcluir, type RegistroCampo, somarDias,
 } from '@rrvm/shared';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, ErroApi } from '../api.ts';
 import { useApi } from '../nucleo/consulta.ts';
@@ -160,6 +160,13 @@ export function AtendimentoCampo() {
   if (c.erro) return <Pagina><Cabecalho titulo="Atendimento" voltar={{ para: '/campo', texto: 'Meus atendimentos' }} />{c.erro instanceof ErroApi ? <Falha erro={c.erro} /> : <Vazio titulo="Este atendimento não está no aparelho" acao={<Botao onClick={() => void c.buscar()}>Tentar de novo</Botao>}>Abra uma vez com internet para usar sem conexão depois.</Vazio>}</Pagina>;
   return <Carregando />;
 }
+/** O traço só é desenhado quando a visita termina nesta tela; ao reabrir depois, aparece pronto. */
+const MarcaConcluido = ({ agora }: { agora: boolean }) => (
+  <svg viewBox="0 0 48 48" className="size-14 shrink-0 text-verde" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="24" cy="24" r="21" pathLength="1" strokeDasharray="1" className={agora ? 'animate-[tracar_0.45s_ease-out]' : ''} />
+    <path d="M14.5 25l6.5 6.5L34 18" pathLength="1" strokeDasharray="1" className={agora ? 'animate-[tracar_0.3s_ease-out_0.35s_backwards]' : ''} />
+  </svg>
+);
 function TelaAtendimento({ c, d }: { c: Campo; d: CampoAtendimento }) {
   const [busca, setBusca] = useSearchParams();
   const largo = useMidia('(min-width: 64rem)');
@@ -177,6 +184,10 @@ function TelaAtendimento({ c, d }: { c: Campo; d: CampoAtendimento }) {
   const n = aberta ? SECOES.indexOf(aberta) : -1;
   const proxima = SECOES[n + 1];
   const envio = ENVIO[c.estadoEnvio];
+  const estadoAoAbrir = useRef(d.estado);
+  const concluiuAgora = d.estado === 'concluido' && estadoAoAbrir.current !== 'concluido';
+  // O botão de concluir fica no fim da tela: sobe para a pessoa ver que terminou.
+  useEffect(() => { if (concluiuAgora) window.scrollTo(0, 0); }, [concluiuAgora]);
 
   const naoRealizado = async () => {
     const r = await dialogos.perguntar({ titulo: 'O atendimento não pôde ser feito?', texto: 'O Planejamento será avisado para marcar uma nova visita. Este atendimento será encerrado.', acao: 'Registrar', perigo: true, motivo: 'obrigatorio', rotuloMotivo: 'O que aconteceu?' });
@@ -205,7 +216,7 @@ function TelaAtendimento({ c, d }: { c: Campo; d: CampoAtendimento }) {
       <PainelEnvio c={c} />
       {c.foraDaEquipe && <Recado tom="vermelho" titulo="Este atendimento não está mais com você">O Planejamento recolheu ou trocou a equipe. O que está abaixo é a cópia guardada no aparelho.</Recado>}
       {d.papel === 'auxiliar' && <Recado>Você é auxiliar neste atendimento: pode enviar fotos e lançar as suas horas. {d.responsavel.nome} registra o restante.</Recado>}
-      {d.estado === 'concluido' && <Recado tom="verde" titulo="Atendimento concluído" acao={c.estadoEnvio === 'enviado' && <BotaoArquivo rota="atendimentos.pdf" params={{ id: d.id }} icone="documento">Ver a OS em PDF</BotaoArquivo>}>{c.estadoEnvio === 'enviado' ? 'O registro está fechado. Se algo precisa mudar, fale com o Planejamento.' : 'Mantenha o aparelho ligado até tudo ser enviado.'}</Recado>}
+      {d.estado === 'concluido' && <div className="flex items-center gap-3"><MarcaConcluido agora={concluiuAgora} /><div className="min-w-0 flex-1"><Recado tom="verde" titulo="Atendimento concluído" acao={c.estadoEnvio === 'enviado' && <BotaoArquivo rota="atendimentos.pdf" params={{ id: d.id }} icone="documento">Ver a OS em PDF</BotaoArquivo>}>{c.estadoEnvio === 'enviado' ? 'O registro está fechado. Se algo precisa mudar, fale com o Planejamento.' : 'Mantenha o aparelho ligado até tudo ser enviado.'}</Recado></div></div>}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
         {(largo || !aberta) && indice}
         {aberta && (

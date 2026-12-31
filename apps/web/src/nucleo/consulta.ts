@@ -44,6 +44,8 @@ export function validarCorpo(nome: NomeRota, corpo: unknown): Erros | null {
   return erros;
 }
 
+/** A partir daqui a pessoa começa a duvidar se algo travou: a tela explica. */
+export const DEMORA_MS = 5000;
 type Versionado = { versao?: number };
 /**
  * Escrita com o comportamento comum do contrato: valida com o schema antes de enviar, abre o diálogo de confirmação (409),
@@ -65,7 +67,8 @@ export function useAcao<N extends NomeRota>(nome: N, o: { sucesso?: string | ((r
     try {
       for (;;) {
         try {
-          const r = await (api as (n: N, p: unknown) => Promise<SaidaDe<N>>)(nome, p);
+          const demora = setTimeout(() => dialogos.avisar('Ainda enviando. A conexão está lenta; não feche esta tela.'), DEMORA_MS);
+          const r = await (api as (n: N, p: unknown) => Promise<SaidaDe<N>>)(nome, p).finally(() => clearTimeout(demora));
           const texto = typeof o.sucesso === 'function' ? o.sucesso(r) : o.sucesso;
           if (texto) dialogos.avisar(texto);
           await fila.invalidateQueries();

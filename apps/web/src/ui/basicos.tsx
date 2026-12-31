@@ -1,12 +1,13 @@
 import type { Aviso, NomeRota } from '@rrvm/shared';
 import { montarUrl } from '@rrvm/shared';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { type ButtonHTMLAttributes, type ReactNode, useId, useRef } from 'react';
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ErroApi } from '../api.ts';
-import { mensagemDe } from '../nucleo/consulta.ts';
+import { DEMORA_MS, mensagemDe } from '../nucleo/consulta.ts';
 import { useTitulo } from '../nucleo/filtros.ts';
 import { juntar } from '../nucleo/util.ts';
+import { useDialogos } from './dialogos.tsx';
 import { Icone, type NomeIcone } from './icones.tsx';
 
 export type TomBotao = 'principal' | 'normal' | 'discreto' | 'perigo';
@@ -17,7 +18,7 @@ const BOTAO: Record<TomBotao, string> = {
   perigo: 'bg-vermelho-cheio text-white border-transparent hover:brightness-90',
 };
 const classeBotao = (tom: TomBotao, extra?: string) =>
-  juntar('toque inline-flex items-center justify-center gap-2 rounded-[4px] border px-3.5 py-1.5 text-center font-semibold leading-tight no-underline transition-colors disabled:opacity-55', BOTAO[tom], extra);
+  juntar('toque inline-flex items-center justify-center gap-2 rounded-[4px] border px-3.5 py-1.5 text-center font-semibold leading-tight no-underline transition-[color,background-color,border-color,scale] duration-100 not-disabled:active:scale-[0.97] disabled:opacity-55', BOTAO[tom], extra);
 type PropsBotao = { tom?: TomBotao; icone?: NomeIcone; carregando?: boolean; className?: string; children?: ReactNode };
 
 export function Botao({ tom = 'normal', icone, carregando, className, children, disabled, type = 'button', ...r }: PropsBotao & ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -35,7 +36,10 @@ export function BotaoIcone({ icone, rotulo, className, ...r }: { icone: NomeIcon
 }
 /** Abre CSV, PDF ou anexo pelo próprio navegador, com a sessão. */
 export function BotaoArquivo({ rota, params, query, children, tom = 'normal', icone = 'baixar' }: { rota: NomeRota; params?: Record<string, string>; query?: Record<string, unknown>; children: ReactNode; tom?: TomBotao; icone?: NomeIcone }) {
-  return <a href={montarUrl(rota, params, query)} target="_blank" rel="noopener" className={classeBotao(tom)}><Icone nome={icone} tam={18} />{children}</a>;
+  const { avisar } = useDialogos();
+  // PDF e planilha são montados na hora; anexo já está pronto e abre logo.
+  const aviso = /\.csv$/.test(rota) ? 'Preparando a planilha. O download começa em instantes.' : /pdf$/i.test(rota) ? 'Montando o PDF. Ele abre em outra aba em instantes.' : null;
+  return <a href={montarUrl(rota, params, query)} target="_blank" rel="noopener" onClick={() => aviso && avisar(aviso)} className={classeBotao(tom)}><Icone nome={icone} tam={18} />{children}</a>;
 }
 const Girando = () => <span className="size-4 animate-[girar_0.8s_linear_infinite] rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />;
 
@@ -94,9 +98,12 @@ export function Dados({ itens, colunas = 3 }: { itens: [string, ReactNode][]; co
 }
 
 export function Carregando({ linhas = 5 }: { linhas?: number }) {
+  const [demora, setDemora] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setDemora(true), DEMORA_MS); return () => clearTimeout(t); }, []);
   return (
     <div role="status" aria-label="Carregando" className="grid gap-2.5">
       {Array.from({ length: linhas }, (_, i) => <div key={i} className="h-12 animate-[carregar_1.4s_ease-in-out_infinite] rounded-[4px] bg-realce" style={{ animationDelay: `${i * 90}ms` }} />)}
+      {demora && <p className="text-tinta2">Está demorando mais que o normal. Pode ser a conexão; continuamos tentando.</p>}
     </div>
   );
 }

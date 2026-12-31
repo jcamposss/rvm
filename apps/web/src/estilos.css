@@ -59,4 +59,7 @@
 }
 @utility toque { min-height: 2.75rem; min-width: 2.75rem; @media (width >= 64rem) { min-height: 2.25rem; min-width: 2.25rem; } }
 @keyframes carregar { 50% { opacity: 0.45; } }
+/* Só movimento, sem transparência: o texto já nasce legível. */
+@keyframes subir { from { transform: translateY(1.25rem); } }
+@keyframes tracar { from { stroke-dashoffset: 1; } }
 @keyframes girar { to { transform: rotate(1turn); } }

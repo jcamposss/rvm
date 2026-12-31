@@ -79,6 +79,7 @@ Sem configuração, o banco fica na pasta `.data` (PGlite, um PostgreSQL embutid
 
 - [Manual do usuário](docs/manual-usuario.md): passo a passo por perfil
 - [Implantação](docs/implantacao.md): colocar no ar, backup, atualização e importação
+- [LGPD](docs/lgpd/README.md): rascunhos dos documentos de privacidade, para validação por advogado
 - [Equipe de agentes](docs/equipe-de-agentes.md): continuar o projeto com o Claude Code
 - Decisões do projeto: [briefing](docs/00-briefing.md), [requisitos](docs/02-requisitos.md), [arquitetura](docs/05-arquitetura.md), [dados](docs/06-dados.md), [segurança](docs/08-seguranca.md)
 

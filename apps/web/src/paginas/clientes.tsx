@@ -68,7 +68,7 @@ function FormularioCliente({ inicial, aoDescartar }: { inicial?: Cliente; aoDesc
       <Secao titulo="Dados da empresa"><div className="grid gap-4 sm:grid-cols-2">
         <Texto rotulo="Razão social" nome="razaoSocial" obrigatorio max={200} valor={f.razaoSocial} aoMudar={(razaoSocial) => muda({ razaoSocial })} />
         <Texto rotulo="Nome fantasia" nome="nomeFantasia" max={200} valor={f.nomeFantasia} aoMudar={(nomeFantasia) => muda({ nomeFantasia })} ajuda="Se houver, é o nome que aparece nas listas." />
-        <Texto rotulo="CNPJ ou CPF" nome="cpfCnpj" max={18} valor={f.cpfCnpj} aoMudar={(cpfCnpj) => muda({ cpfCnpj })} />
+        <Texto rotulo="CNPJ ou CPF" nome="cpfCnpj" documento="cpfCnpj" max={30} valor={f.cpfCnpj} aoMudar={(cpfCnpj) => muda({ cpfCnpj })} />
         {inicial && <div className="self-end"><Marcar rotulo="Cliente ativo" ajuda="Inativo não aparece em proposta nova." valor={f.ativo} aoMudar={(ativo) => muda({ ativo })} /></div>}
         <Texto className="sm:col-span-2" rotulo="Observação" nome="observacao" linhas={3} max={2000} valor={f.observacao} aoMudar={(observacao) => muda({ observacao })} />
       </div></Secao>
