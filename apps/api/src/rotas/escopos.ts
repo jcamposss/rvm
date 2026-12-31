@@ -45,7 +45,7 @@ export const escopos = {
     const ano = Number(hoje.slice(0, 4));
     const { indice, codigo } = await proximoCodigo(tx, o, ano);
     const [n] = await tx.insert(E).values({
-      ...copiarModelo(s), osId: o.id, codigo, ano, indice, descricao: c.corpo.descricao, motivoAvulso: c.corpo.motivo, dataEnvioEscopo: hoje, diasPlanejados: c.corpo.diasPlanejados ?? s.modelo.diasPlanejados, ...colunasPrevisto(c.corpo.previsto ?? s.modelo.previsto), valorCentavos: c.corpo.valorCentavos,
+      ...copiarModelo(s, { quantidadeMilesimos: 1000, previsto: c.corpo.previsto, diasPlanejados: c.corpo.diasPlanejados }), osId: o.id, codigo, ano, indice, descricao: c.corpo.descricao, motivoAvulso: c.corpo.motivo, dataEnvioEscopo: hoje, valorCentavos: c.corpo.valorCentavos,
     }).returning({ id: E.id });
     await auditar(tx, c, { acao: 'criar', entidade: 'escopo', entidadeId: n!.id, resumo: `Criou o escopo avulso ${codigo}`, motivo: c.corpo.motivo, depois: { codigo, servico: s.nome, valorCentavos: c.corpo.valorCentavos ?? undefined } });
     return lerEscopo(tx, c, n!.id);

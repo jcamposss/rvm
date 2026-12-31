@@ -73,7 +73,9 @@ Se outra pessoa mudou o mesmo registro, a tela avisa e mostra a diferença. Nada
 
 **Serviço que não estava na proposta.** Na OS, use **Incluir escopo fora da proposta**.
 
-**Modelos de serviço.** Em **Serviços**, defina atividades, materiais, ferramentas, EPIs, instrumentos e profissionais. Mudar o modelo não altera escopos que já existem.
+**Modelos de serviço.** Em **Serviços**, defina atividades, materiais, ferramentas, EPIs, instrumentos e profissionais. Mudar o modelo não altera escopos que já existem. Marque **Multiplicar pela quantidade cotada** no que cresce com a quantidade: 10 calibrações, 10 certificados. Para criar um serviço parecido com outro, abra o existente e use **Duplicar**.
+
+**Escopo na proposta.** Ao escolher o serviço, o escopo já vem pronto em **Escopo para o Planejamento e o técnico**. Para um caso diferente, use **Ajustar só nesta proposta**. Tirar EPI ou atividade obrigatória pede um motivo, que o Planejamento vê no histórico do escopo.
 
 ## Planejamento
 

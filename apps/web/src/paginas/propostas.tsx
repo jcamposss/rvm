@@ -1,6 +1,6 @@
 import {
-  acoesPossiveis, calcularProposta, type Desconto, type EstadoProposta, formatarData, formatarDataHora, formatarReais, hojeSP, MAQUINA_PROPOSTA, mesDe, type Natureza, type Proposta, type PropostaCalculada, type Quantidades,
-  ROTULO_ESTADO_PROPOSTA, ROTULO_NATUREZA, ROTULO_TIPO_PROPOSTA, somaDocumentos, somarMeses, type TipoProposta,
+  acoesPossiveis, calcularProposta, type Desconto, type EstadoProposta, formatarData, formatarDataHora, formatarReais, hojeSP, MAQUINA_PROPOSTA, mesDe, type Natureza, previstoPelaQuantidade, type Proposta, type PropostaCalculada, type Quantidades, retiradasDoEscopo,
+  ROTULO_ESTADO_PROPOSTA, ROTULO_NATUREZA, ROTULO_TIPO_PROPOSTA, type Servico, somaDocumentos, somarMeses, tecnicoPelaQuantidade, textoRetiradas, type TipoProposta,
 } from '@rrvm/shared';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -14,6 +14,7 @@ import { BarraSalvar, BuscaOpcao, CampoDesconto, Dinheiro, Formulario, Linhas, N
 import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
 import { CamposQuantidades, SeloProposta, textoQuantidades } from '../ui/dominio.tsx';
 import { Filtros, Lista, ListaPaginada } from '../ui/lista.tsx';
+import { abrirTecnico, EditorTecnico, fecharTecnico, type FormTecnico, QuadroTecnico } from '../ui/modelo.tsx';
 
 const lista = { para: '/propostas', texto: 'Propostas' };
 export function Propostas() {
@@ -54,14 +55,32 @@ function Totais({ t, meses }: { t: Pick<PropostaCalculada, 'subtotalCentavos' | 
   );
 }
 
-type Item = { k: string; id: string | null; servicoId: string; descricao: string; quantidadeMilesimos: number | null; unitarioCentavos: number | null; desconto: Desconto | null; natureza: Natureza; municipioExecucao: string; previsto: Quantidades | null; diasPlanejados: number | null };
-const novoItem = (): Item => ({ k: novoId(), id: null, servicoId: '', descricao: '', quantidadeMilesimos: 1000, unitarioCentavos: null, desconto: null, natureza: 'servico', municipioExecucao: '', previsto: null, diasPlanejados: null });
+type Item = { k: string; id: string | null; servicoId: string; descricao: string; quantidadeMilesimos: number | null; unitarioCentavos: number | null; desconto: Desconto | null; natureza: Natureza; municipioExecucao: string; previsto: Quantidades | null; diasPlanejados: number | null; /** null = o do serviço. */ escopo: FormTecnico | null; motivoEscopo: string };
+const novoItem = (): Item => ({ k: novoId(), id: null, servicoId: '', descricao: '', quantidadeMilesimos: 1000, unitarioCentavos: null, desconto: null, natureza: 'servico', municipioExecucao: '', previsto: null, diasPlanejados: null, escopo: null, motivoEscopo: '' });
+/** O escopo do item: vem do serviço; ajustar vale só para esta proposta. */
+function EscopoDoItem({ i, s, m, n }: { i: Item; s: Servico; m: (p: Partial<Item>) => void; n: number }) {
+  const tecnico = i.escopo ? fecharTecnico(i.escopo) : s.modelo;
+  const falta = textoRetiradas(retiradasDoEscopo(s.modelo, tecnico));
+  return (
+    <details open={!!i.escopo || undefined}><summary className="inline-flex min-h-11 items-center font-semibold text-elo lg:min-h-8">Escopo para o Planejamento e o técnico{i.escopo && ' (ajustado)'}</summary>
+      <div className="grid gap-5 pt-2">
+        {!i.escopo ? <>
+          <QuadroTecnico m={tecnicoPelaQuantidade(s.modelo, i.quantidadeMilesimos ?? 1000)} />
+          <div><Botao icone="editar" onClick={() => m({ escopo: abrirTecnico(s.modelo) })}>Ajustar só nesta proposta</Botao></div>
+        </> : <>
+          <EditorTecnico f={i.escopo} muda={(p) => m({ escopo: { ...i.escopo!, ...p } })} prefixo={`itens.${n}.escopo.`} porUnidade />
+          {falta && <Recado tom="amarelo" titulo="Você tirou itens de segurança ou obrigatórios">Saiu {falta}.<div className="mt-3"><Texto rotulo="Por que saiu?" obrigatorio nome={`itens.${n}.motivoEscopo`} linhas={2} max={500} valor={i.motivoEscopo} aoMudar={(motivoEscopo) => m({ motivoEscopo })} ajuda="O Planejamento vê este motivo no histórico do escopo." /></div></Recado>}
+          <div><Botao onClick={() => m({ escopo: null, motivoEscopo: '' })}>Voltar ao escopo do serviço</Botao></div>
+        </>}
+      </div></details>
+  );
+}
 function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Proposta; clienteInicial?: OpcaoBusca | null; aoDescartar?: () => void }) {
   const ir = useNavigate();
   const [cliente, setCliente] = useState<OpcaoBusca | null>(p ? p.cliente : (clienteInicial ?? null));
   const [f, setF] = useState({ contatoId: p?.contatoId ?? '', enderecoId: p?.enderecoId ?? '', tipo: (p?.tipo ?? 'SPOT') as TipoProposta, validade: p?.validade ?? '', mesInicial: p?.contrato?.mesInicial ?? somarMeses(mesDe(hojeSP()), 1), meses: (p?.contrato?.meses ?? 12) as number | null, observacao: p?.observacao ?? '', condicoes: p?.condicoes ?? '' });
   const [desconto, setDesconto] = useState<Desconto | null>(p?.desconto ?? null);
-  const [itens, setItens] = useState<Item[]>(() => p?.itens.map((i) => ({ k: i.id, id: i.id, servicoId: i.servico.id, descricao: i.descricao ?? '', quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: i.desconto, natureza: i.natureza, municipioExecucao: i.municipioExecucao ?? '', previsto: i.previsto, diasPlanejados: i.diasPlanejados })) ?? [novoItem()]);
+  const [itens, setItens] = useState<Item[]>(() => p?.itens.map((i) => ({ k: i.id, id: i.id, servicoId: i.servico.id, descricao: i.descricao ?? '', quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: i.desconto, natureza: i.natureza, municipioExecucao: i.municipioExecucao ?? '', previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo && abrirTecnico(i.escopo), motivoEscopo: i.motivoEscopo ?? '' })) ?? [novoItem()]);
   const muda = (x: Partial<typeof f>) => setF((v) => ({ ...v, ...x }));
   const servicos = useApi('servicos.listar', { query: { ativo: true } });
   const dadosCliente = useApi('clientes.obter', { params: { id: cliente?.id ?? '' } }, { ativo: !!cliente });
@@ -76,7 +95,7 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
   const enviar = async () => {
     if (conta.erro) return;
     const { mesInicial, meses: n, ...r } = f;
-    const corpo = { ...r, contatoId: f.contatoId || null, enderecoId: f.enderecoId || null, validade: f.validade || null, clienteId: cliente?.id ?? '', contrato: f.tipo === 'CONTRATO' ? { mesInicial, meses: n ?? 0 } : null, desconto, itens: itens.map(({ k: _, ...i }) => ({ ...i, quantidadeMilesimos: i.quantidadeMilesimos ?? 0, unitarioCentavos: i.unitarioCentavos as number })) };
+    const corpo = { ...r, contatoId: f.contatoId || null, enderecoId: f.enderecoId || null, validade: f.validade || null, clienteId: cliente?.id ?? '', contrato: f.tipo === 'CONTRATO' ? { mesInicial, meses: n ?? 0 } : null, desconto, itens: itens.map(({ k: _, ...i }) => ({ ...i, escopo: i.escopo && fecharTecnico(i.escopo), quantidadeMilesimos: i.quantidadeMilesimos ?? 0, unitarioCentavos: i.unitarioCentavos as number })) };
     const x = p ? await salvar.enviar({ params: { id: p.id }, corpo: { ...corpo, versao: p.versao } }) : await criar.enviar({ corpo });
     if (x) void ir(`/propostas/${x.id}`, { replace: true });
   };
@@ -95,7 +114,7 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
           <div className="grid gap-3">
             <div className="grid grid-cols-2 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_6.5rem_9rem_12rem_8rem]">
               <Selecao className="col-span-2 lg:col-span-1" rotulo={`Serviço ${n + 1}`} nome={`itens.${n}.servicoId`} valor={i.servicoId} opcoes={s || !i.servicoId || !p ? opcoesServico : [[i.servicoId, p.itens.find((x) => x.id === i.id)?.servico.nome ?? 'Serviço inativo'], ...opcoesServico]}
-                aoMudar={(servicoId) => { const x = servicos.data?.find((y) => y.id === servicoId); m({ servicoId, natureza: x?.natureza ?? i.natureza, unitarioCentavos: x?.precoPadraoCentavos ?? i.unitarioCentavos, previsto: null, diasPlanejados: null }); }} />
+                aoMudar={(servicoId) => { const x = servicos.data?.find((y) => y.id === servicoId); m({ servicoId, natureza: x?.natureza ?? i.natureza, unitarioCentavos: x?.precoPadraoCentavos ?? i.unitarioCentavos, previsto: null, diasPlanejados: null, escopo: null, motivoEscopo: '' }); }} />
               <Numero rotulo="Quantidade" escala={1000} nome={`itens.${n}.quantidadeMilesimos`} valor={i.quantidadeMilesimos} aoMudar={(quantidadeMilesimos) => m({ quantidadeMilesimos })} />
               <Dinheiro rotulo="Valor unitário" nome={`itens.${n}.unitarioCentavos`} valor={i.unitarioCentavos} aoMudar={(unitarioCentavos) => m({ unitarioCentavos })} />
               <CampoDesconto rotulo="Desconto" nome={`itens.${n}.desconto.valor`} valor={i.desconto} aoMudar={(d) => m({ desconto: d })} />
@@ -104,7 +123,8 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
             <details open={!!i.descricao || undefined}><summary className="inline-flex min-h-11 items-center font-semibold text-elo lg:min-h-8">Descrição, local e quantidades previstas</summary>
               <div className="grid gap-3 pt-2 lg:grid-cols-2"><Texto className="lg:row-span-2" rotulo="Descrição para o cliente" linhas={4} nome={`itens.${n}.descricao`} max={1000} valor={i.descricao} aoMudar={(descricao) => m({ descricao })} />
                 <div className="grid grid-cols-2 gap-3"><Texto rotulo="Município de execução" nome={`itens.${n}.municipioExecucao`} max={120} valor={i.municipioExecucao} aoMudar={(municipioExecucao) => m({ municipioExecucao })} /><Selecao rotulo="Natureza" valor={i.natureza} opcoes={opcoes(ROTULO_NATUREZA)} aoMudar={(natureza) => m({ natureza })} /></div>
-                <div className="grid gap-3"><CamposQuantidades rotulo="Documentos previstos" nome={`itens.${n}.previsto`} valor={i.previsto ?? s?.modelo.previsto ?? {}} aoMudar={(previsto) => m({ previsto })} /><Numero className="max-w-40" rotulo="Dias planejados" nome={`itens.${n}.diasPlanejados`} valor={i.diasPlanejados ?? s?.modelo.diasPlanejados ?? null} aoMudar={(diasPlanejados) => m({ diasPlanejados })} /></div></div></details>
+                <div className="grid gap-3"><CamposQuantidades rotulo="Documentos previstos" nome={`itens.${n}.previsto`} valor={i.previsto ?? (s && previstoPelaQuantidade(s.modelo, i.quantidadeMilesimos ?? 1000)) ?? {}} aoMudar={(previsto) => m({ previsto })} />{i.previsto && s && textoQuantidades(i.previsto) !== textoQuantidades(previstoPelaQuantidade(s.modelo, i.quantidadeMilesimos ?? 1000)) && <p className="flex flex-wrap items-center gap-x-3 text-tinta2">Diferente do calculado pela quantidade. <Botao onClick={() => m({ previsto: null })}>Usar o calculado</Botao></p>}<Numero className="max-w-40" rotulo="Dias planejados" nome={`itens.${n}.diasPlanejados`} valor={i.diasPlanejados ?? s?.modelo.diasPlanejados ?? null} aoMudar={(diasPlanejados) => m({ diasPlanejados })} /></div></div></details>
+            {s && <EscopoDoItem i={i} s={s} m={m} n={n} />}
           </div>); }}</Linhas>
         <div className="mt-5 grid items-end gap-5 border-t border-linha pt-5 md:grid-cols-2"><div className="max-w-xs self-start"><CampoDesconto rotulo="Desconto na proposta inteira" nome="desconto.valor" valor={desconto} aoMudar={setDesconto} />{conta.erro && <p role="alert" className="mt-2 font-semibold text-vermelho">{conta.erro}. Reduza o desconto para salvar.</p>}</div>
           <div aria-live="polite"><Totais t={conta.t} meses={f.tipo === 'CONTRATO' ? meses : null} /></div></div>
@@ -139,11 +159,12 @@ function Conteudo({ p }: { p: Proposta }) {
   );
 }
 const Itens = ({ p }: { p: Proposta }) => (
-  <ul>{p.itens.map((i) => (
+  <ul>{p.itens.map((i) => { const docs = i.escopoPronto?.previsto ?? i.previsto, dias = i.escopoPronto?.diasPlanejados ?? i.diasPlanejados; return (
     <li key={i.id} className="grid gap-x-6 gap-y-1 border-t border-linha py-3 first:border-0 first:pt-0 sm:grid-cols-[1fr_auto]">
-      <div><p className="font-semibold">{i.servico.nome}</p>{i.descricao && <p className="max-w-prose whitespace-pre-line">{i.descricao}</p>}<p className="text-tinta2">{[i.municipioExecucao, i.previsto && somaDocumentos(i.previsto) != null && textoQuantidades(i.previsto), i.diasPlanejados != null && plural(i.diasPlanejados, 'dia', 'dias')].filter(Boolean).join('. ')}</p></div>
+      <div><p className="font-semibold">{i.servico.nome}</p>{i.descricao && <p className="max-w-prose whitespace-pre-line">{i.descricao}</p>}<p className="text-tinta2">{[i.municipioExecucao, docs && somaDocumentos(docs) != null && textoQuantidades(docs), dias != null && plural(dias, 'dia', 'dias')].filter(Boolean).join('. ')}</p></div>
       <div className="sm:text-right"><p className="text-tinta2">{formatarQuantidade(i.quantidadeMilesimos)} × {formatarReais(i.unitarioCentavos)}{i.descontoItemCentavos > 0 && `, menos ${formatarReais(i.descontoItemCentavos)}`}</p><p className="font-semibold">{formatarReais(i.subtotalCentavos - i.descontoItemCentavos)}</p></div>
-    </li>))}</ul>
+      {i.escopoPronto && !p.os && <details className="sm:col-span-2"><summary className="inline-flex min-h-11 items-center font-semibold text-elo lg:min-h-8">Ver o escopo que será criado{i.escopo && ' (ajustado nesta proposta)'}</summary><div className="grid gap-4 pt-2">{i.motivoEscopo && <Recado tom="amarelo" titulo="Motivo do que foi tirado do escopo">{i.motivoEscopo}</Recado>}<QuadroTecnico m={i.escopoPronto} /></div></details>}
+    </li>); })}</ul>
 );
 export function VerProposta() {
   const { id = '' } = useParams();

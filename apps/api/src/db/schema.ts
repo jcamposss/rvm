@@ -4,7 +4,7 @@
  */
 import {
   type CodigoIndicador, CODIGOS_INDICADOR, type Desconto, type Faixas, type HistoricoCampo, type Importacao, type LinhaImportacao, type MapaImportacao,
-  type ModeloEscopo, type Proposta, type Quantidades, type RegistroCampo,
+  type ModeloEscopo, type ModeloTecnico, type Proposta, type Quantidades, type RegistroCampo,
 } from '@rrvm/shared';
 import * as e from '@rrvm/shared';
 import { type SQL, sql } from 'drizzle-orm';
@@ -165,6 +165,7 @@ export const propostaItens = pgTable('proposta_itens', {
   servicoId: uuid('servico_id').notNull().references(() => servicos.id), descricao: text('descricao'), quantidadeMilesimos: centavos('quantidade_milesimos').notNull(),
   unitarioCentavos: centavos('unitario_centavos').notNull(), ...descontoColunas(), natureza: text('natureza', { enum: e.NATUREZAS }).notNull().default('servico'),
   municipioExecucao: text('municipio_execucao'), /** null = usar o do modelo. */ previsto: jsonb('previsto').$type<Quantidades>(), diasPlanejados: integer('dias_planejados'),
+  /** null = usar o do serviço. */ escopo: jsonb('escopo').$type<ModeloTecnico>(), motivoEscopo: text('motivo_escopo'),
   subtotalCentavos: centavos('subtotal_centavos').notNull(), descontoItemCentavos: centavos('desconto_item_centavos').notNull(),
   descontoRateadoCentavos: centavos('desconto_rateado_centavos').notNull(), liquidoCentavos: centavos('liquido_centavos').notNull(),
 }, (t) => [

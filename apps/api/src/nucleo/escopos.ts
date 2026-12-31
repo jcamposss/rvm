@@ -1,5 +1,5 @@
 import {
-  type Aviso, codigoEscopo, type ContagemStatus, type Data, type Escopo, type EscopoLista, formatarReais, type HistoricoCampo, hojeSP, type ModeloEscopo, normalizarCodigo, numeroOs, type Pagina, type Quantidades, ROTULO_GRUPO_SERVICO, ROTULO_MATERIAL, ROTULO_NATUREZA, somaDocumentos, STATUS, type Status,
+  type Aviso, codigoEscopo, escopoDoItem, type ItemComEscopo, type ContagemStatus, type Data, type Escopo, type EscopoLista, formatarReais, type HistoricoCampo, hojeSP, type ModeloEscopo, normalizarCodigo, numeroOs, type Pagina, type Quantidades, ROTULO_GRUPO_SERVICO, ROTULO_MATERIAL, ROTULO_NATUREZA, somaDocumentos, STATUS, type Status,
 } from '@rrvm/shared';
 import { and, asc, desc, eq, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/cliente.ts';
@@ -196,9 +196,11 @@ export async function historicoEscopo(tx: Db, q: Quem, id: string): Promise<Hist
 
 /* ---------- Criação e cancelamento ---------- */
 /** Colunas copiadas do modelo do serviço. Alterar o modelo depois não muda o escopo. */
-export const copiarModelo = (s: typeof t.servicos.$inferSelect) => ({
-  servicoId: s.id, grupo: s.grupo, natureza: s.natureza, exigeCampo: s.exigeCampo, exigeArt: s.exigeArt, atividades: s.modelo.atividades, materiais: s.modelo.materiais, ferramentas: s.modelo.ferramentas, epis: s.modelo.epis, instrumentos: s.modelo.instrumentos, profissionais: s.modelo.profissionais,
-});
+/** Colunas do escopo novo: dados do serviço e conteúdo já calculado pela quantidade cotada (sem item, 1). */
+export const copiarModelo = (s: typeof t.servicos.$inferSelect, item: ItemComEscopo = { quantidadeMilesimos: 1000 }) => {
+  const { previsto, ...x } = escopoDoItem(s.modelo, item);
+  return { servicoId: s.id, grupo: s.grupo, natureza: s.natureza, exigeCampo: s.exigeCampo, exigeArt: s.exigeArt, ...x, ...colunasPrevisto(previsto) };
+};
 /** Próxima letra livre da OS. Trave a OS antes. */
 export async function proximoCodigo(tx: Db, os: { id: string; codigoBase: string }, ano: number): Promise<{ indice: number; codigo: string }> {
   const [m] = await tx.select({ n: sql<number>`coalesce(max(${E.indice}), -1)::int` }).from(E).where(eq(E.osId, os.id));

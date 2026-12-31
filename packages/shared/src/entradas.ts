@@ -202,16 +202,21 @@ const equipamento = {
 export const zCriarEquipamento = z.strictObject(equipamento);
 export const zAtualizarEquipamento = z.strictObject({ ...versionado, ...equipamento, ativo: z.boolean() });
 
-const zMaterialModelo = z.strictObject({ descricao: texto(200), quantidadeMilesimos: zMilesimos, unidade: texto(20) });
-export const zModeloEscopo = z.strictObject({
+const zMaterialModelo = z.strictObject({ descricao: texto(200), quantidadeMilesimos: zMilesimos, unidade: texto(20), /** Multiplica pela quantidade cotada. */ porUnidade: z.boolean().optional() });
+const modeloTecnico = {
   atividades: z.array(z.strictObject({ texto: texto(300), obrigatoria: z.boolean().default(true) })).max(100).default([]),
   materiais: z.array(zMaterialModelo).max(100).default([]),
   ferramentas: z.array(texto(200)).max(100).default([]),
   epis: z.array(texto(200)).max(100).default([]),
   instrumentos: z.array(texto(200)).max(100).default([]),
   profissionais: z.array(z.strictObject({ funcao: texto(100), quantidade: z.int().min(1).max(100) })).max(30).default([]),
+};
+export const zModeloTecnico = z.strictObject(modeloTecnico);
+export const zModeloEscopo = z.strictObject({
+  ...modeloTecnico,
   diasPlanejados: opc(z.int().min(0).max(3650)),
   previsto: zQuantidades,
+  /** Documentos multiplicados pela quantidade cotada. */ previstoPorUnidade: z.array(z.enum(['relatorio', 'certificado', 'laudo', 'art'])).max(4).optional(),
 });
 const servico = {
   nome: texto(120), grupo: z.enum(e.GRUPOS_SERVICO), natureza: z.enum(e.NATUREZAS).default('servico'), exigeCampo: z.boolean(), exigeArt: z.boolean().default(false),
@@ -231,8 +236,9 @@ export const zAtualizarVeiculo = z.strictObject({ ...versionado, ...veiculo, ati
 const zItemProposta = z.strictObject({
   id: opc(zId), servicoId: zId, descricao: textoOpc(1000), quantidadeMilesimos: zMilesimos.default(1000), unitarioCentavos: zCentavos,
   desconto: opc(zDesconto), natureza: z.enum(e.NATUREZAS).default('servico'), municipioExecucao: textoOpc(120),
-  /** null = usar os do modelo do serviço. */
+  /** null = usar os do modelo do serviço, pela quantidade. */
   previsto: opc(zQuantidades), diasPlanejados: opc(z.int().min(0).max(3650)),
+  /** null = usar o do serviço. Tirar EPI ou atividade obrigatória exige motivoEscopo. */ escopo: opc(zModeloTecnico), motivoEscopo: textoOpc(500),
 });
 const proposta = {
   clienteId: zId, contatoId: opc(zId), enderecoId: opc(zId), tipo: z.enum(e.TIPOS_PROPOSTA), validade: opc(zData),

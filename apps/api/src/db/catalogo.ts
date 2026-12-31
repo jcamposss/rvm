@@ -8,14 +8,14 @@ export type ServicoInicial = { nome: string; grupo: GrupoServico; exigeCampo: bo
 
 type Resumo = {
   /** Comece com "?" para item não obrigatório. */ atividades: string[]; materiais?: [descricao: string, quantidade: number, unidade: string][]; ferramentas?: string[]; epis?: string[]; instrumentos?: string[];
-  profissionais?: [funcao: string, quantidade: number][]; dias: number | null; relatorio?: number; certificado?: number; laudo?: number; art?: number;
+  profissionais?: [funcao: string, quantidade: number][]; dias: number | null; relatorio?: number; certificado?: number; laudo?: number; art?: number; /** Um certificado e um jogo de etiqueta por peça cotada. */ porPeca?: boolean;
 };
 const modelo = (r: Resumo): ModeloEscopo => ({
   atividades: r.atividades.map((a) => ({ texto: a.replace(/^\?/, ''), obrigatoria: !a.startsWith('?') })),
-  materiais: (r.materiais ?? []).map(([descricao, q, unidade]) => ({ descricao, quantidadeMilesimos: q * 1000, unidade })),
+  materiais: (r.materiais ?? []).map(([descricao, q, unidade]) => ({ descricao, quantidadeMilesimos: q * 1000, unidade, ...(r.porPeca && descricao.startsWith('Etiqueta') && { porUnidade: true }) })),
   ferramentas: r.ferramentas ?? [], epis: r.epis ?? [], instrumentos: r.instrumentos ?? [],
   profissionais: (r.profissionais ?? []).map(([funcao, quantidade]) => ({ funcao, quantidade })), diasPlanejados: r.dias,
-  previsto: { relatorio: r.relatorio ?? 0, certificado: r.certificado ?? 0, laudo: r.laudo ?? 0, art: r.art ?? 0 },
+  previsto: { relatorio: r.relatorio ?? 0, certificado: r.certificado ?? 0, laudo: r.laudo ?? 0, art: r.art ?? 0 }, ...(r.porPeca && { previstoPorUnidade: ['certificado' as const] }),
 });
 const EPI = ['Capacete com jugular', 'Óculos de proteção', 'Calçado de segurança', 'Protetor auricular', 'Luvas adequadas à tarefa'];
 const CHEGADA = 'Apresentar-se ao responsável do cliente e confirmar local, equipamentos e escopo';
@@ -27,7 +27,7 @@ const calibracao = (o: { oque: string; extras: string[]; ferramentas: string[]; 
   atividades: [CHEGADA, RISCO, `Conferir a lista de ${o.oque} e a identificação (tag, série, faixa)`, 'Inspecionar visualmente antes do ensaio e registrar danos', ...o.extras,
     'Conferir validade e identificação dos padrões usados', 'Registrar valores encontrados e deixados em cada ponto', 'Separar e informar ao cliente os itens reprovados', '?Aplicar etiqueta com data e identificação', ENTREGA],
   materiais: [['Etiqueta de identificação', 1, 'un'], ['Vedação (fita ou anel)', 1, 'kit'], ['Pano e produto de limpeza', 1, 'kit']],
-  ferramentas: ['Jogo de chaves combinadas', 'Chaves de fenda e Phillips', ...o.ferramentas], epis: EPI, instrumentos: o.instrumentos, profissionais: [['Técnico de instrumentação', 1]], dias: 1, certificado: 1,
+  ferramentas: ['Jogo de chaves combinadas', 'Chaves de fenda e Phillips', ...o.ferramentas], epis: EPI, instrumentos: o.instrumentos, profissionais: [['Técnico de instrumentação', 1]], dias: 1, certificado: 1, porPeca: true,
 });
 
 export const CATALOGO_INICIAL: ServicoInicial[] = [
