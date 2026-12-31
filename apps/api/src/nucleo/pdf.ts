@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  type ConteudoRetrato, type Endereco, type EstadoAtendimento, formatarCpfCnpj, formatarData, formatarDataHora, formatarReais, GRUPOS_TESTE, numeroOs, type Os, ROTULO_AVARIA, ROTULO_DISPENSA_ASSINATURA, ROTULO_ESTADO_ATENDIMENTO, ROTULO_TIPO_SERVICO_OS, TESTES,
+  type ConteudoRetrato, type Endereco, type EquipamentoCampo, equipamentosDaVisita, equipamentosDoRegistro, type EstadoAtendimento, formatarCpfCnpj, formatarData, formatarDataHora, formatarReais, GRUPOS_TESTE, numeroOs, type Os, ROTULO_AVARIA, ROTULO_DISPENSA_ASSINATURA, ROTULO_ESTADO_ATENDIMENTO, ROTULO_TIPO_SERVICO_OS, TESTES,
 } from '@rrvm/shared';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { RAIZ } from '../config.ts';
@@ -13,6 +13,7 @@ import { naoEncontrado } from '../http/erros.ts';
 import { lerArquivo } from './arquivos.ts';
 import { anexosDoAtendimento, consultaAtendimentos, lerChecklist, lerDispensa, lerLinhaAtendimento, lerRegistro, lerRetratoCompleto, saidaAtendimentos } from './atendimentos.ts';
 import { emIds } from './comum.ts';
+import { lerEquipamentos, naOrdem, previstosDaVisita, semRepetir } from './equipamentos.ts';
 import { type LinhaPreco, totaisOs } from './os.ts';
 import { saidaContato, saidaEndereco } from '../rotas/cadastros.ts';
 
@@ -116,32 +117,41 @@ async function cabecalho(tx: Db, f: Folha, titulo: string, subtitulo: string) {
 }
 
 /* ---------- Atendimento ---------- */
-type Bloco = Omit<ConteudoRetrato, 'inicioReal' | 'terminoReal' | 'textoAceite'> & { inicioReal: string | null; terminoReal: string | null; textoAceite: string | null; sha256: string | null; estado: EstadoAtendimento; motivo: string | null; viaAssinada: boolean };
+type Bloco = Omit<ConteudoRetrato, 'inicioReal' | 'terminoReal' | 'textoAceite'> & { inicioReal: string | null; terminoReal: string | null; textoAceite: string | null; equipamentos: EquipamentoCampo[]; sha256: string | null; estado: EstadoAtendimento; motivo: string | null; viaAssinada: boolean };
 async function blocoDe(tx: Db, id: string, revisao?: number): Promise<Bloco> {
   const l = await lerLinhaAtendimento(tx, id);
   const vias = (await anexosDoAtendimento(tx, id)).some((a) => a.a.finalidade === 'via_assinada' && !l.pendente);
   // Reaberto: sem pedir revisão, vale o registro atual, marcado como não concluído.
   const r = revisao !== undefined || l.a.estado === 'concluido' ? await lerRetratoCompleto(tx, id, revisao) : null;
-  if (r) return { ...r.conteudo, sha256: r.sha256, estado: 'concluido', motivo: null, viaAssinada: vias };
+  if (r) return { ...r.conteudo, equipamentos: equipamentosDoRegistro(r.conteudo.registro), sha256: r.sha256, estado: 'concluido', motivo: null, viaAssinada: vias };
   if (revisao !== undefined) throw naoEncontrado();
   const [lista] = await saidaAtendimentos(tx, [l], false);
   const [endereco] = l.os.enderecoId ? await tx.select().from(t.clienteEnderecos).where(eq(t.clienteEnderecos.id, l.os.enderecoId)) : [];
   const [contato] = l.os.contatoId ? await tx.select().from(t.clienteContatos).where(eq(t.clienteContatos.id, l.os.contatoId)) : [];
   const descricoes = new Map((await tx.select({ id: t.escopos.id, d: t.escopos.descricao }).from(t.escopos).where(emIds(t.escopos.id, lista!.escopos.map((e) => e.id)))).map((e) => [e.id, e.d]));
+  const registro = await lerRegistro(tx, id);
   return {
     revisao: l.a.revisao, os: numeroOs(l.os.numero), cliente: { razaoSocial: l.cliente.nome, cpfCnpj: l.cliente.cpfCnpj }, endereco: endereco ? saidaEndereco(endereco) : null, contato: contato ? saidaContato(contato) : null, responsavel: lista!.responsavel.nome, auxiliares: lista!.auxiliares.map((a) => a.nome),
-    inicioReal: lista!.inicioReal, terminoReal: lista!.terminoReal, escopos: lista!.escopos.map((e) => ({ codigo: e.codigo, servico: e.servico, descricao: descricoes.get(e.id) ?? null })), registro: await lerRegistro(tx, id), checklist: await lerChecklist(tx, id),
+    inicioReal: lista!.inicioReal, terminoReal: lista!.terminoReal, escopos: lista!.escopos.map((e) => ({ codigo: e.codigo, servico: e.servico, descricao: descricoes.get(e.id) ?? null })), registro, equipamentos: equipamentosDaVisita(registro, semRepetir(await previstosDaVisita(tx, l.a))), checklist: await lerChecklist(tx, id),
     fotos: (await anexosDoAtendimento(tx, id)).filter((a) => ['foto', 'checklist', 'avaria'].includes(a.a.finalidade)).map((a) => ({ id: a.a.id, sha256: a.a.sha256, legenda: a.a.legenda })), assinaturas: [], dispensaCliente: await lerDispensa(tx, l.a), textoAceite: null, sha256: null, estado: l.a.estado, motivo: l.a.motivo, viaAssinada: vias,
   };
 }
+const simNaoVazio = (v: boolean | null) => (v == null ? '-' : v ? 'Sim' : 'Não');
 async function desenharAtendimento(tx: Db, f: Folha, b: Bloco, comFotos: boolean) {
   const r = b.registro;
   if (!b.sha256) f.texto(`${b.estado === 'concluido' ? 'SEM REGISTRO ASSINADO NO SISTEMA' : 'NÃO CONCLUÍDO'}: ${ROTULO_ESTADO_ATENDIMENTO[b.estado]}${b.motivo ? ` (${b.motivo})` : ''}. ${b.estado === 'concluido' ? 'Atendimento importado das planilhas.' : 'Este documento é um rascunho e não vale como OS assinada.'}`, { cor: '#b42318', negrito: true });
   f.campos([['Profissional', [b.responsavel, ...b.auxiliares].join(', '), 2], ['Início', formatarDataHora(b.inicioReal)], ['Término', formatarDataHora(b.terminoReal)]]);
-  const q = r.equipamento;
-  f.secao('Equipamento');
-  f.campos([['Equipamento', q.nome, 2], ['Série', q.serie], ['Marca', q.marca]]);
-  f.campos([['Modelo', q.modelo], ['Patrimônio', q.patrimonio], ['Acessórios', q.acessorios, 2]]);
+  if (b.equipamentos.length > 1) {
+    f.secao(`Equipamentos (${b.equipamentos.length})`);
+    f.tabela([{ titulo: 'Equipamento', largura: 3 }, { titulo: 'Série', largura: 1.6 }, { titulo: 'Marca e modelo', largura: 2.2 }, { titulo: 'Patrimônio', largura: 1.4 }, { titulo: 'Atendido', largura: 1.1 }, { titulo: 'Observação', largura: 3 }],
+      b.equipamentos.map((q) => [q.nome ?? '-', q.serie ?? '', [q.marca, q.modelo].filter(Boolean).join(' '), q.patrimonio ?? '', simNaoVazio(q.atendido), [q.acessorios && `Acessórios: ${q.acessorios}`, q.observacao].filter(Boolean).join('. ')]));
+  } else {
+    const q = b.equipamentos[0];
+    f.secao('Equipamento');
+    f.campos([['Equipamento', q?.nome, 2], ['Série', q?.serie], ['Marca', q?.marca]]);
+    f.campos([['Modelo', q?.modelo], ['Patrimônio', q?.patrimonio], ['Acessórios', q?.acessorios, 2]]);
+    if (q && (q.observacao || q.atendido === false)) f.campos([['Atendido', simNaoVazio(q.atendido)], ['Observação do equipamento', q.observacao, 3]]);
+  }
   f.secao('Serviço');
   f.campos([['Relato do cliente', r.relatoCliente]]);
   f.campos([['Tipos de serviço', r.tiposServico.map((x) => (x === 'outros' && r.tipoServicoOutro ? r.tipoServicoOutro : ROTULO_TIPO_SERVICO_OS[x])).join(', ')]]);
@@ -244,6 +254,13 @@ export async function pdfOs(tx: Db, os: Os, precos: boolean): Promise<Buffer> {
       f.d.x = M; f.d.y = y + (forte ? 16 : 13);
     } else f.texto('Total não informado: há escopo sem valor cadastrado.', { cor: CINZA });
   } else f.tabela([{ titulo: 'Código', largura: 2 }, { titulo: 'Item', largura: 7 }, { titulo: 'Qtd.', largura: 1, direita: true }], linhas.map((l) => [l.codigo, [l.servico, l.descricao].filter(Boolean).join(': '), qtd(l)]));
+  const escopos = await tx.select({ codigo: t.escopos.codigo, ids: t.escopos.equipamentoIds }).from(t.escopos).where(and(eq(t.escopos.osId, os.id), isNull(t.escopos.canceladoEm))).orderBy(t.escopos.codigo, t.escopos.id);
+  const cadastro = await lerEquipamentos(tx, escopos.flatMap((e) => e.ids));
+  if (cadastro.size) {
+    f.secao('Equipamentos do escopo');
+    f.tabela([{ titulo: 'Código', largura: 2 }, { titulo: 'Equipamento', largura: 4 }, { titulo: 'Série', largura: 2 }, { titulo: 'Marca e modelo', largura: 2.5 }, { titulo: 'Patrimônio', largura: 1.6 }],
+      escopos.flatMap((e) => naOrdem(cadastro, e.ids).map((q) => [e.codigo, q.nome, q.serie ?? '', [q.marca, q.modelo].filter(Boolean).join(' '), q.patrimonio ?? ''])));
+  }
   if (os.observacao) { f.secao('Observações da OS'); f.texto(os.observacao); }
   const ats = await consultaAtendimentos(tx).where(and(eq(t.atendimentos.osId, os.id), inArray(t.atendimentos.estado, ['em_andamento', 'pausado', 'concluido', 'nao_realizado']))).orderBy(asc(t.atendimentos.dataInicio), t.atendimentos.id);
   for (const [i, a] of ats.entries()) {

@@ -55,6 +55,10 @@ Se outra pessoa mudou o mesmo registro, a tela avisa e mostra a diferença. Nada
 
 **Cadastrar cliente.** **Clientes** → **Novo cliente** → preencha → **Cadastrar cliente**. Na ficha, use **Novo equipamento** para os equipamentos dele.
 
+**Equipamentos no serviço.** No item da proposta, abra **Equipamentos do cliente** e marque os que o serviço vai atender (dá para cadastrar um novo ali mesmo). Aprovada a proposta, eles vão para o escopo; o Planejamento muda em **Editar escopo**. O técnico recebe a lista pronta e responde **Atendido** ou **Não atendido**, com o motivo. O que não foi atendido volta sozinho na próxima visita do mesmo escopo.
+
+**Histórico do equipamento.** **Clientes** → cliente → **Ver histórico** no equipamento. Aparecem todas as visitas que passaram por ele, mesmo as que o técnico digitou à mão, se o número de série for igual. Equipamento digitado e ainda sem cadastro: abra a visita, aba **Registro do técnico**, e use **Cadastrar no cliente**.
+
 **Fazer uma proposta**
 1. **Propostas** → **Nova proposta**.
 2. Escolha o cliente, o tipo e a data em **Válida até**.

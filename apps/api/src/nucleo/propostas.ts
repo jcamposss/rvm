@@ -6,6 +6,7 @@ import { naoEncontrado } from '../http/erros.ts';
 import type { Contexto } from '../http/registrar.ts';
 import { type Corte, instanteEntre, iso, isoOuNull, ordem, paginar, regra, totalLinhas } from './comum.ts';
 import { buscaCliente } from '../rotas/cadastros.ts';
+import { conferirEquipamentos, lerEquipamentos, naOrdem } from './equipamentos.ts';
 
 const P = t.propostas;
 const desconto = (x: { descontoTipo: Desconto['tipo'] | null; descontoValor: number | null }): Desconto | null => (x.descontoTipo ? { tipo: x.descontoTipo, valor: x.descontoValor! } : null);
@@ -29,13 +30,14 @@ export async function lerProposta(tx: Db, id: string): Promise<Proposta> {
   if (!l) throw naoEncontrado();
   const { p } = l;
   const itens = await tx.select({ i: t.propostaItens, servico: { id: t.servicos.id, nome: t.servicos.nome }, modelo: t.servicos.modelo }).from(t.propostaItens).innerJoin(t.servicos, eq(t.servicos.id, t.propostaItens.servicoId)).where(eq(t.propostaItens.propostaId, id)).orderBy(asc(t.propostaItens.ordem));
+  const equipamentos = await lerEquipamentos(tx, itens.flatMap(({ i }) => i.equipamentoIds));
   const revisoes = await tx.select({ revisao: t.propostaRevisoes.revisao, criadaEm: t.propostaRevisoes.criadaEm, estado: t.propostaRevisoes.estado, totalCentavos: t.propostaRevisoes.totalCentavos }).from(t.propostaRevisoes).where(eq(t.propostaRevisoes.propostaId, id)).orderBy(desc(t.propostaRevisoes.revisao));
   const vencida = estaVencida(p);
   const avisos: Aviso[] = vencida ? [{ codigo: 'proposta_vencida', mensagem: 'A validade desta proposta já passou.' }] : [];
   return {
     ...cabecalho(p, l.cliente), contatoId: p.contatoId, enderecoId: p.enderecoId, contrato: p.contratoMesInicial ? { mesInicial: p.contratoMesInicial, meses: p.contratoMeses! } : null, desconto: desconto(p),
     itens: itens.map(({ i, servico, modelo }) => ({
-      id: i.id, servico, descricao: i.descricao, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: desconto(i), natureza: i.natureza, municipioExecucao: i.municipioExecucao, previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo, motivoEscopo: i.motivoEscopo, escopoPronto: escopoDoItem(modelo, i),
+      id: i.id, servico, descricao: i.descricao, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: desconto(i), natureza: i.natureza, municipioExecucao: i.municipioExecucao, previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo, motivoEscopo: i.motivoEscopo, escopoPronto: escopoDoItem(modelo, i), equipamentos: naOrdem(equipamentos, i.equipamentoIds),
       subtotalCentavos: i.subtotalCentavos, descontoItemCentavos: i.descontoItemCentavos, descontoRateadoCentavos: i.descontoRateadoCentavos, liquidoCentavos: i.liquidoCentavos,
     })),
     subtotalCentavos: p.subtotalCentavos, descontoCentavos: p.descontoCentavos, totalMensalCentavos: p.totalMensalCentavos, totalCentavos: p.totalCentavos, observacao: p.observacao, condicoes: p.condicoes, motivo: p.motivo,
@@ -58,7 +60,7 @@ export async function prepararProposta(tx: Db, c: Corpo, atual?: { id: string; c
   await conferirContatoEndereco(tx, c.clienteId, c);
   const ids = [...new Set(c.itens.map((i) => i.servicoId))];
   const servicos = ids.length ? await tx.select({ id: t.servicos.id, ativo: t.servicos.ativo, modelo: t.servicos.modelo }).from(t.servicos).where(inArray(t.servicos.id, ids)) : [];
-  const anteriores = atual ? await tx.select({ id: t.propostaItens.id, servicoId: t.propostaItens.servicoId }).from(t.propostaItens).where(eq(t.propostaItens.propostaId, atual.id)) : [];
+  const anteriores = atual ? await tx.select({ id: t.propostaItens.id, servicoId: t.propostaItens.servicoId, equipamentoIds: t.propostaItens.equipamentoIds }).from(t.propostaItens).where(eq(t.propostaItens.propostaId, atual.id)) : [];
   const meus = new Set(anteriores.map((a) => a.id));
   const vistos = new Set<string>();
   for (const [i, item] of c.itens.entries()) {
@@ -67,6 +69,7 @@ export async function prepararProposta(tx: Db, c: Corpo, atual?: { id: string; c
     if (!s.ativo && !anteriores.some((a) => a.servicoId === s.id)) throw regra('Este serviço está inativo.', `itens.${i}.servicoId`);
     if (item.id && (!meus.has(item.id) || vistos.has(item.id))) throw regra('Este item não é da proposta.', `itens.${i}.id`);
     if (item.id) vistos.add(item.id);
+    item.equipamentoIds = await conferirEquipamentos(tx, c.clienteId, item.equipamentoIds, anteriores.flatMap((a) => a.equipamentoIds), `itens.${i}.equipamentoIds`);
     const r = retiradasDoEscopo(s.modelo, item.escopo);
     if (!r.epis.length && !r.atividades.length) item.motivoEscopo = null;
     else if ((item.motivoEscopo?.length ?? 0) < 5) throw regra(`Explique por que tirou do escopo: ${textoRetiradas(r)}.`, `itens.${i}.motivoEscopo`);

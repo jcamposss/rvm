@@ -89,7 +89,7 @@ export const propostas = {
     const [os] = await tx.insert(t.ordensServico).values({ numero, codigoBase: String(p.numero), clienteId: p.clienteId, propostaId: p.id, contatoId: p.contatoId, enderecoId: p.enderecoId, tipo: p.tipo }).returning({ id: t.ordensServico.id });
     const meses = p.contratoMesInicial ? Array.from({ length: p.contratoMeses! }, (_, m) => somarMeses(p.contratoMesInicial!, m)) : [null];
     const novos = itens.flatMap(({ i, s }, indice) => meses.map((mes): typeof t.escopos.$inferInsert => ({
-      ...copiarModelo(s, i), osId: os!.id, propostaItemId: i.id, codigo: codigoEscopo(p.numero, indice, mes), ano: Number((mes ?? hoje).slice(0, 4)), indice, natureza: i.natureza, descricao: i.descricao, municipioExecucao: i.municipioExecucao, mesReferencia: mes,
+      ...copiarModelo(s, i), osId: os!.id, propostaItemId: i.id, codigo: codigoEscopo(p.numero, indice, mes), ano: Number((mes ?? hoje).slice(0, 4)), indice, equipamentoIds: i.equipamentoIds, natureza: i.natureza, descricao: i.descricao, municipioExecucao: i.municipioExecucao, mesReferencia: mes,
       dataEnvioEscopo: hoje, valorCentavos: i.liquidoCentavos,
     })));
     const repetido = await tx.select({ codigo: t.escopos.codigo }).from(t.escopos).where(and(inArray(t.escopos.codigo, [...new Set(novos.map((n) => n.codigo))]), inArray(t.escopos.ano, [...new Set(novos.map((n) => n.ano))]))).limit(1);

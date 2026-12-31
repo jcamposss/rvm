@@ -19,7 +19,7 @@ Nenhum crítico: ninguém sem login leu dados e nenhum técnico alcançou atendi
 | Baixa | `APP_URL` com `http://` subia, e ninguém entraria (cookie `Secure`). O contêiner tinha privilégios sem uso. | Recusa ao subir; `cap_drop` e `no-new-privileges`; mais itens no `.dockerignore` |
 
 ## Conferido em execução, sem falha
-- **Autorização:** matriz de perfis das 155 rotas; atendimento alheio igual a inexistente (404); auxiliar com 403 em todas as ações do responsável; PDF com preços 403 para quem não vê preço; 409 `atual` usa a mesma leitura filtrada.
+- **Autorização:** matriz de perfis das 156 rotas; atendimento alheio igual a inexistente (404); auxiliar com 403 em todas as ações do responsável; PDF com preços 403 para quem não vê preço; 409 `atual` usa a mesma leitura filtrada.
 - **Sessão:** cookie `HttpOnly`, `Secure`, `SameSite=Strict`; valor plantado não vira sessão; `Origin` estranho, `null` ou parecido → 403; 6ª tentativa → 429, mesmo com `X-Forwarded-For` forjado.
 - **Injeção:** ordenação por lista fechada, filtros parametrizados, `%` e `_` escapados. O React não usa HTML cru.
 - **Arquivos:** SVG, HTML disfarçado e imagem de 400 MP → 415. Imagem é regravada (sem EXIF nem conteúdo extra). Saída com tipo real, `nosniff`, CSP `default-src 'none'` e nome codificado. 16 imagens de 59 MP ao mesmo tempo: pico de cerca de 1,1 GB de memória.

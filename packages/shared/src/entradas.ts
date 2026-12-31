@@ -192,6 +192,8 @@ const cliente = {
 };
 export const zCriarCliente = z.strictObject({ ...cliente, ...confirmavel });
 export const zAtualizarCliente = z.strictObject({ ...versionado, ...cliente, ativo: z.boolean(), ...confirmavel });
+/** Por item da proposta, por escopo e por visita. */
+export const MAX_EQUIPAMENTOS = 300;
 const equipamento = {
   nome: texto(200), serie: textoOpc(100), marca: textoOpc(100), modelo: textoOpc(100), patrimonio: textoOpc(100), acessorios: textoOpc(500),
   nr13: opc(z.strictObject({
@@ -199,7 +201,8 @@ const equipamento = {
     proximaInspecaoExterna: opc(zData), proximaInspecaoInterna: opc(zData),
   })),
 };
-export const zCriarEquipamento = z.strictObject(equipamento);
+/** origemRegistroId: linha digitada pelo técnico que deu origem ao cadastro; o histórico passa a contar aquela visita. */
+export const zCriarEquipamento = z.strictObject({ ...equipamento, origemRegistroId: opc(zId) });
 export const zAtualizarEquipamento = z.strictObject({ ...versionado, ...equipamento, ativo: z.boolean() });
 
 const zMaterialModelo = z.strictObject({ descricao: texto(200), quantidadeMilesimos: zMilesimos, unidade: texto(20), /** Multiplica pela quantidade cotada. */ porUnidade: z.boolean().optional() });
@@ -233,12 +236,14 @@ export const zCriarVeiculo = z.strictObject(veiculo);
 export const zAtualizarVeiculo = z.strictObject({ ...versionado, ...veiculo, ativo: z.boolean() });
 
 /* ---------- Comercial ---------- */
+const zEquipamentoIds = z.array(zId).max(MAX_EQUIPAMENTOS);
 const zItemProposta = z.strictObject({
   id: opc(zId), servicoId: zId, descricao: textoOpc(1000), quantidadeMilesimos: zMilesimos.default(1000), unitarioCentavos: zCentavos,
   desconto: opc(zDesconto), natureza: z.enum(e.NATUREZAS).default('servico'), municipioExecucao: textoOpc(120),
   /** null = usar os do modelo do serviço, pela quantidade. */
   previsto: opc(zQuantidades), diasPlanejados: opc(z.int().min(0).max(3650)),
   /** null = usar o do serviço. Tirar EPI ou atividade obrigatória exige motivoEscopo. */ escopo: opc(zModeloTecnico), motivoEscopo: textoOpc(500),
+  /** Equipamentos do cliente que este item atende. Vão para o escopo e chegam escolhidos ao técnico. */ equipamentoIds: zEquipamentoIds.default([]),
 });
 const proposta = {
   clienteId: zId, contatoId: opc(zId), enderecoId: opc(zId), tipo: z.enum(e.TIPOS_PROPOSTA), validade: opc(zData),
@@ -262,7 +267,7 @@ export const zAtualizarEscopo = z.strictObject({
   dataEnvioEscopo: zDataPassada.optional(), diasPlanejados: z.int().min(0).max(3650).nullable().optional(), previsto: zQuantidades.optional(),
   atividades: zModeloEscopo.shape.atividades.unwrap().optional(), materiais: zModeloEscopo.shape.materiais.unwrap().optional(),
   ferramentas: zModeloEscopo.shape.ferramentas.unwrap().optional(), epis: zModeloEscopo.shape.epis.unwrap().optional(),
-  instrumentos: zModeloEscopo.shape.instrumentos.unwrap().optional(), profissionais: zModeloEscopo.shape.profissionais.unwrap().optional(),
+  instrumentos: zModeloEscopo.shape.instrumentos.unwrap().optional(), profissionais: zModeloEscopo.shape.profissionais.unwrap().optional(), equipamentoIds: zEquipamentoIds.optional(),
 });
 export const zValorEscopo = z.strictObject({ ...versionado, valorCentavos: zCentavos, motivo: zMotivo });
 export const zPlanejamentoEscopo = z.strictObject({
@@ -305,10 +310,11 @@ export const zConcluirAdministrativo = z.strictObject({ ...versionado, data: zDa
 const envio = { clientRequestId: zId };
 const envioVersionado = { ...envio, ...versionado };
 /** Aceita rascunho incompleto; o que falta para concluir sai de `pendenciasParaConcluir`. Ids dos itens são gerados no aparelho. */
+const dadosEquipamentoCampo = { equipamentoId: opc(zId), nome: textoOpc(200), serie: textoOpc(100), marca: textoOpc(100), modelo: textoOpc(100), patrimonio: textoOpc(100), acessorios: textoOpc(500) };
 export const zRegistroCampo = z.strictObject({
-  equipamento: z.strictObject({
-    equipamentoId: opc(zId), nome: textoOpc(200), serie: textoOpc(100), marca: textoOpc(100), modelo: textoOpc(100), patrimonio: textoOpc(100), acessorios: textoOpc(500),
-  }),
+  /** Formato antigo, de um só equipamento por visita. Leia com equipamentosDoRegistro. */ equipamento: z.strictObject(dadosEquipamentoCampo),
+  /** atendido: null = ainda não respondido. */
+  equipamentos: z.array(z.strictObject({ id: zId, ...dadosEquipamentoCampo, atendido: z.boolean().nullable().default(null), observacao: textoOpc(1000) })).max(MAX_EQUIPAMENTOS).default([]),
   relatoCliente: textoOpc(4000),
   tiposServico: z.array(z.enum(e.TIPOS_SERVICO_OS)).max(10).default([]), tipoServicoOutro: textoOpc(200),
   descricao: textoOpc(8000), observacoes: textoOpc(4000),

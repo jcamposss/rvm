@@ -25,6 +25,7 @@ Base: `00-briefing.md` (vence em conflito), texto do cliente, PDF de OS, PDF de 
 #### RF-101 Clientes, contatos e equipamentos
 - **a)** Salvar sem razão social é bloqueado; CNPJ/CPF é opcional, mas, se informado, tem dígitos validados e não se repete. **b)** Um cliente aceita vários endereços, contatos e equipamentos (série, marca, modelo, patrimônio, acessórios).
 - **c)** Cadastro com nome igual, ignorando acento e maiúsculas, avisa antes de salvar. **d)** Cliente com proposta não é excluído, só inativado; inativo não aparece em proposta nova.
+- **e)** Os equipamentos marcados no item da proposta vão para o escopo e chegam ao técnico para responder se foram atendidos; não atendido exige motivo e volta na próxima visita do escopo. **f)** A ficha do equipamento lista todas as visitas que o registraram, pelo cadastro ou pelo mesmo número de série no mesmo cliente. O técnico não abre a ficha.
 #### RF-102 Catálogo de serviços e modelo de escopo
 - **a)** Serviço tem nome, grupo (Elétrica, Inspeção, Instrumentação, Outros), "exige campo" (sim/não) e preço padrão opcional. **b)** O modelo guarda atividades, materiais, ferramentas, EPIs, instrumentos, profissionais, duração em dias e previsto por tipo de documento. **c)** Alterar o modelo não altera escopos já criados.
 - **d)** Documentos e materiais podem ser marcados para multiplicar pela quantidade cotada; fração arredonda para cima. **e)** Um serviço pode ser duplicado para criar outro mais específico.

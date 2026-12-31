@@ -10,6 +10,7 @@ export * from './permissoes.ts';
 export * from './agenda.ts';
 export * from './csv.ts';
 export * from './indicadores.ts';
+export * from './equipamento.ts';
 export * from './campo.ts';
 export * from './escopo.ts';
 export * from './entradas.ts';

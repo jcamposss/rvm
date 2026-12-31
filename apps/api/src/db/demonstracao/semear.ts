@@ -227,7 +227,7 @@ export async function semear(db: Db, opcoes: { hoje?: Data; /** null = não grav
 
     const eq = s.o.cliente.equipamentos[0]!;
     const registro: RegistroCampo = {
-      ...registroVazio(), equipamento: { equipamentoId: eq.id, nome: eq.nome, serie: eq.serie ?? null, marca: eq.marca ?? null, modelo: eq.modelo ?? null, patrimonio: eq.patrimonio ?? null, acessorios: null },
+      ...registroVazio(), equipamentos: [{ id: uuid(), equipamentoId: eq.id, nome: eq.nome, serie: eq.serie ?? null, marca: eq.marca ?? null, modelo: eq.modelo ?? null, patrimonio: eq.patrimonio ?? null, acessorios: null, atendido: true, observacao: null }],
       relatoCliente: 'Solicitação de exemplo registrada pelo cliente.', tiposServico: [...new Set(s.escopos.map((x) => TIPO_OS[x.grupo]!))], descricao: concluido ? `Serviço executado conforme o escopo ${s.escopos.map((x) => x.codigo).join(', ')}. Texto de demonstração.` : null,
       checklist: checklist.map((c, i) => ({ id: c.id, concluido: concluido || i < 3, observacao: null })),
       testes: s.escopos.flatMap((x) => { const k = TESTE_DO_SERVICO[x.servicoNome]; return k ? [{ teste: k, quantidade: Math.max(1, somaDocumentos(x.previsto) ?? 1), outro: null }] : []; }).filter((x, i, l) => l.findIndex((y) => y.teste === x.teste) === i),

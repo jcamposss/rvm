@@ -68,6 +68,7 @@ export const rotas = {
   'clientes.excluir': rota<t.Ok>()('DELETE', '/clientes/:id', 'clientes:alterar', { nota: 'Só se excluivel; senão 409 em_uso (inativar pelo atualizar).' }),
   'equipamentos.listar': rota<t.Equipamento[]>()('GET', '/clientes/:id/equipamentos', 'clientes:ler', { query: s.zConsultaCadastro }),
   'equipamentos.criar': rota<t.Equipamento>()('POST', '/clientes/:id/equipamentos', 'clientes:alterar', { corpo: s.zCriarEquipamento }),
+  'equipamentos.historico': rota<t.HistoricoEquipamento>()('GET', '/equipamentos/:id/historico', 'clientes:ler', { nota: 'Visitas que registraram o equipamento, pelo cadastro ou pelo mesmo número de série no mesmo cliente, e escopos em aberto.' }),
   'equipamentos.atualizar': rota<t.Equipamento>()('PUT', '/equipamentos/:id', 'clientes:alterar', { corpo: s.zAtualizarEquipamento }),
   'servicos.listar': rota<t.Servico[]>()('GET', '/servicos', 'catalogo:ler', { query: s.zConsultaServicos, nota: 'Sem paginação, ordem alfabética.' }),
   'servicos.obter': rota<t.Servico>()('GET', '/servicos/:id', 'catalogo:ler'),

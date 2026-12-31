@@ -28,7 +28,7 @@ export function Formulario({ erros, aoEnviar, children, className }: { erros: Er
     </ErrosCtx>
   );
 }
-function useErro(nome?: string): string | undefined {
+export function useErro(nome?: string): string | undefined {
   const { erros, usados } = useContext(ErrosCtx);
   useEffect(() => { if (!nome) return; usados.add(nome); return () => { usados.delete(nome); }; }, [nome, usados]);
   return nome ? erros[nome] : undefined;

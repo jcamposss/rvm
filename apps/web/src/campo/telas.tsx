@@ -1,5 +1,5 @@
 import {
-  type CampoAtendimento, type CampoLista, formatarDataHora, hojeSP, pendenciasParaConcluir, type RegistroCampo, somarDias,
+  type CampoAtendimento, type CampoLista, equipamentosDaVisita, type EquipamentoRef, formatarDataHora, hojeSP, pendenciasParaConcluir, type RegistroCampo, somarDias,
 } from '@rrvm/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
@@ -130,12 +130,14 @@ function DialogoMomento({ acao, d, fechar, confirmar }: { acao: AcaoMomento; d: 
   );
 }
 
+/** Sem repetir o que está em dois escopos. Cópia antiga guardada no aparelho não traz a lista. */
+export const previstosDe = (d: CampoAtendimento): EquipamentoRef[] => [...new Map(d.detalhesEscopos.flatMap((e) => e.equipamentos ?? []).map((e) => [e.id, e])).values()];
 /* ---------- Atendimento ---------- */
 type IdSecao = 'local' | 'checklist' | 'equipamento' | 'servico' | 'testes' | 'fotos' | 'avarias' | 'horas' | 'documentos' | 'assinaturas';
 const SECOES: { id: IdSecao; titulo: string; icone: NomeIcone; Tela: (p: PropsSecao) => ReactNode; resumo: (d: CampoAtendimento) => string }[] = [
   { id: 'local', titulo: 'Local e o que levar', icone: 'campo', Tela: SecaoLocal, resumo: (d) => [d.endereco?.cidade, d.contato?.nome].filter(Boolean).join(', ') || 'Endereço, contato e material' },
   { id: 'checklist', titulo: 'Checklist', icone: 'certo', Tela: SecaoChecklist, resumo: (d) => (d.checklist.length ? `${d.checklist.filter((i) => d.registro.checklist.some((x) => x.id === i.id && x.concluido)).length} de ${d.checklist.length} feitos` : 'Sem itens') },
-  { id: 'equipamento', titulo: 'Equipamento e relato', icone: 'servico', Tela: SecaoEquipamento, resumo: (d) => d.registro.equipamento.nome ?? 'Não informado' },
+  { id: 'equipamento', titulo: 'Equipamentos e relato', icone: 'servico', Tela: SecaoEquipamento, resumo: (d) => { const l = equipamentosDaVisita(d.registro, previstosDe(d)); return l.length ? `${l.filter((x) => x.atendido != null).length} de ${l.length} respondidos` : 'Nenhum informado'; } },
   { id: 'servico', titulo: 'Serviço executado', icone: 'editar', Tela: SecaoServico, resumo: (d) => (d.registro.descricao ? 'Descrito' : 'Falta descrever') },
   { id: 'testes', titulo: 'Testes', icone: 'indicador', Tela: SecaoTestes, resumo: (d) => (d.registro.testes.length ? plural(d.registro.testes.length, 'tipo de teste', 'tipos de teste') : 'Nenhum') },
   { id: 'fotos', titulo: 'Fotos', icone: 'camera', Tela: SecaoFotos, resumo: (d) => { const n = d.fotos.filter((f) => f.finalidade !== 'comprovante').length; return n ? `${n} de 30` : 'Nenhuma'; } },
@@ -144,9 +146,9 @@ const SECOES: { id: IdSecao; titulo: string; icone: NomeIcone; Tela: (p: PropsSe
   { id: 'documentos', titulo: 'Relatórios e certificados', icone: 'documento', Tela: SecaoDocumentos, resumo: (d) => (d.documentos.some((x) => x.estado === 'pendente') ? 'Há correção pedida' : d.documentos.length ? plural(d.documentos.length, 'documento', 'documentos') : 'Nenhum') },
   { id: 'assinaturas', titulo: 'Assinaturas', icone: 'assinar', Tela: SecaoAssinaturas, resumo: (d) => { const v = (p: string) => d.assinaturas.some((a) => a.papel === p && a.valida && a.revisao === d.revisao); return `Técnico: ${v('tecnico') ? 'assinado' : 'falta'}. Cliente: ${v('cliente') ? 'assinado' : d.dispensaCliente ? 'dispensado' : 'falta'}`; } },
 ];
-const SECAO_DE: [RegExp, IdSecao][] = [[/^checklist/, 'checklist'], [/^(descricao|tipoServicoOutro|executados)/, 'servico'], [/^testes/, 'testes'], [/^avarias/, 'avarias'], [/^assinaturas/, 'assinaturas']];
+const SECAO_DE: [RegExp, IdSecao][] = [[/^equipamentos/, 'equipamento'], [/^checklist/, 'checklist'], [/^(descricao|tipoServicoOutro|executados)/, 'servico'], [/^testes/, 'testes'], [/^avarias/, 'avarias'], [/^assinaturas/, 'assinaturas']];
 const pendencias = (d: CampoAtendimento) => pendenciasParaConcluir(d.registro as RegistroCampo, {
-  checklist: d.checklist, escopos: d.escopos,
+  checklist: d.checklist, escopos: d.escopos, equipamentosPrevistos: previstosDe(d),
   assinaturaTecnicoValida: d.assinaturas.some((a) => a.papel === 'tecnico' && a.valida && a.revisao === d.revisao),
   clienteResolvido: !!d.dispensaCliente || d.assinaturas.some((a) => a.papel === 'cliente' && a.valida && a.revisao === d.revisao),
 });

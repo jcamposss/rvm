@@ -117,7 +117,7 @@ test('CSV protege separador, aspas e fórmulas', () =>
 test('CSV neutraliza fórmula com espaço ou largura cheia e não estraga número negativo', () =>
   expect(paraCsv(['a', 'b', 'c', 'd'], [[' =1+1', '＝1+1', '-5,00%', '-1+cmd()']])).toBe("\ufeffa;b;c;d\r\n' =1+1;'＝1+1;-5,00%;'-1+cmd()\r\n"));
 test('pendências para concluir', () => {
-  const ctx = { checklist: [{ id: 'c1', texto: 'Isolar', obrigatoria: true }, { id: 'c2', texto: 'Limpar', obrigatoria: false }], escopos: [{ id: 'e1', codigo: '1A' }], assinaturaTecnicoValida: false, clienteResolvido: false };
+  const ctx = { checklist: [{ id: 'c1', texto: 'Isolar', obrigatoria: true }, { id: 'c2', texto: 'Limpar', obrigatoria: false }], escopos: [{ id: 'e1', codigo: '1A' }], equipamentosPrevistos: [], assinaturaTecnicoValida: false, clienteResolvido: false };
   expect(pendenciasParaConcluir({ ...registroVazio(), tiposServico: ['outros'], testes: [{ teste: 'end.outros', quantidade: 1, outro: null }], avarias: [{ id: 'a', tipo: 'avaria', descricao: null, anexoIds: [] }] }, ctx).map((p) => p.caminho)).toEqual([
     'checklist.c1', 'descricao', 'tipoServicoOutro', 'testes.0.outro', 'avarias.0.descricao', 'executados.e1.relatorio', 'executados.e1.certificado', 'executados.e1.laudo', 'assinaturas.tecnico', 'assinaturas.cliente']);
   expect(pendenciasParaConcluir({ ...registroVazio(), descricao: 'Feito', checklist: [{ id: 'c1', concluido: true, observacao: null }], executados: [{ escopoId: 'e1', relatorio: 0, certificado: 0, laudo: 0, art: null }] }, { ...ctx, assinaturaTecnicoValida: true, clienteResolvido: true })).toEqual([]);

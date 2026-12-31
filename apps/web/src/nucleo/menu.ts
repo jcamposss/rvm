@@ -8,7 +8,7 @@ export const MENU: { grupo: string | null; itens: ItemMenu[] }[] = [
   { grupo: null, itens: [{ para: '/', texto: 'Início', icone: 'inicio' }] },
   { grupo: 'Comercial', itens: [
     { para: '/propostas', texto: 'Propostas', icone: 'proposta', exige: 'precos:ler' },
-    { para: '/clientes', texto: 'Clientes', icone: 'cliente', exige: 'clientes:ler' },
+    { para: '/clientes', texto: 'Clientes', icone: 'cliente', exige: 'clientes:ler', tambem: '/equipamentos' },
     { para: '/servicos', texto: 'Serviços', icone: 'servico', exige: 'catalogo:ler' },
   ] },
   { grupo: 'Execução', itens: [
