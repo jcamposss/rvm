@@ -1,5 +1,5 @@
 import {
-  type Apontamento, CATEGORIAS_DESPESA, type CategoriaDespesa, cnpjValido, type DespesaCampo, formatarData, formatarDataHora, formatarReais, type FormaPagamento, GRUPOS_TESTE, hojeSP, limparDocumento, MAX_FOTOS_ATENDIMENTO, type Ref,
+  type Apontamento, CATEGORIAS_DESPESA, type CategoriaDespesa, cnpjValido, type DespesaCampo, detalheEquipamento, type Equipamento, type EquipamentoCampo, equipamentosDaVisita, equipamentosDoRegistro, nomeEquipamento, registroVazio, formatarData, formatarDataHora, formatarReais, type FormaPagamento, GRUPOS_TESTE, hojeSP, limparDocumento, MAX_FOTOS_ATENDIMENTO, type Ref,
   ROTULO_AVARIA, ROTULO_CATEGORIA_DESPESA, ROTULO_DISPENSA_ASSINATURA, ROTULO_FORMA_PAGAMENTO, ROTULO_MATERIAL, ROTULO_OCORRENCIA, ROTULO_SITUACAO_DESPESA, ROTULO_TIPO_DOCUMENTO,
   ROTULO_TIPO_SERVICO_OS, somaDocumentos, type Teste, type TipoAvaria, type TipoDocumento, type TipoOcorrencia, type DispensaAssinatura,
 } from '@rrvm/shared';
@@ -13,7 +13,7 @@ import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
 import { CamposQuantidades, SeloDocumento, textoQuantidades } from '../ui/dominio.tsx';
 import { Icone } from '../ui/icones.tsx';
 import { reduzirFoto } from './imagem.ts';
-import type { PropsSecao } from './telas.tsx';
+import { type PropsSecao, previstosDe } from './telas.tsx';
 
 const Folha = ({ children }: { children: React.ReactNode }) => <div className="grid gap-4 rounded-[6px] border border-linha bg-folha p-4">{children}</div>;
 const Itens = ({ titulo, itens }: { titulo: string; itens: string[] }) => (itens.length ? <div><h3 className="mb-1">{titulo}</h3><ul className="list-disc pl-5">{itens.map((i) => <li key={i}>{i}</li>)}</ul></div> : null);
@@ -34,6 +34,7 @@ export function SecaoLocal({ d }: PropsSecao) {
         <Folha key={x.id}>
           <div><h3>{x.codigo}: {x.servico}</h3>{x.descricao && <p className="mt-1 whitespace-pre-line">{x.descricao}</p>}<p className="mt-1 text-tinta2">{somaDocumentos(x.previsto) == null ? 'Quantidade de documentos não informada' : `Previsto: ${textoQuantidades(x.previsto)}`}</p></div>
           {x.material !== 'nao_aplicavel' && <p>Material: <Selo tom={x.material.startsWith('aguardando') ? 'amarelo' : 'neutro'}>{ROTULO_MATERIAL[x.material]}</Selo></p>}
+          <Itens titulo="Equipamentos a atender" itens={(x.equipamentos ?? []).map((q) => [q.nome, detalheEquipamento(q)].filter(Boolean).join(': '))} />
           <div className="grid gap-4 sm:grid-cols-2"><Itens titulo="Materiais" itens={x.materiais.map((m) => `${formatarQuantidade(m.quantidadeMilesimos)} ${m.unidade} de ${m.descricao}`)} /><Itens titulo="Ferramentas" itens={x.ferramentas} /><Itens titulo="EPIs" itens={x.epis} /><Itens titulo="Instrumentos" itens={x.instrumentos} /></div>
         </Folha>
       ))}
@@ -59,17 +60,35 @@ export function SecaoChecklist({ c, d, edita }: PropsSecao) {
 }
 
 export function SecaoEquipamento({ c, d, edita }: PropsSecao) {
-  const q = d.registro.equipamento;
-  const muda = (p: Partial<typeof q>) => c.mudar((r) => ({ equipamento: { ...r.equipamento, ...p } }));
+  const previstos = previstosDe(d);
+  const lista = equipamentosDaVisita(d.registro, previstos);
+  /** Grava sempre no formato novo; o que estava no antigo passa para a lista na primeira mudança. */
+  const gravar = (f: (l: EquipamentoCampo[]) => EquipamentoCampo[]) => c.mudar((r) => ({ equipamentos: f(equipamentosDoRegistro(r)), equipamento: registroVazio().equipamento }));
+  const muda = ({ previsto: _, ...q }: (typeof lista)[number], p: Partial<EquipamentoCampo>) => gravar((l) => (l.some((x) => x.id === q.id) ? l.map((x) => (x.id === q.id ? { ...x, ...p } : x)) : [...l, { ...q, ...p }]));
+  const usados = new Set(lista.map((x) => x.equipamentoId));
+  const livres = d.equipamentosCliente.filter((e) => !usados.has(e.id));
+  const incluir = (e?: Equipamento) => gravar((l) => [...l, { id: novoId(), equipamentoId: e?.id ?? null, nome: e?.nome ?? null, serie: e?.serie ?? null, marca: e?.marca ?? null, modelo: e?.modelo ?? null, patrimonio: e?.patrimonio ?? null, acessorios: e?.acessorios ?? null, atendido: true, observacao: null }]);
   return (
-    <fieldset disabled={!edita} className="grid gap-4">
-      <Folha>
-        {d.equipamentosCliente.length > 0 && <Selecao rotulo="Equipamento cadastrado" vazio="Outro, vou digitar" valor={q.equipamentoId ?? ''} opcoes={d.equipamentosCliente.map((e) => [e.id, [e.nome, e.serie].filter(Boolean).join(', série ')] as const)}
-          aoMudar={(id) => { const e = d.equipamentosCliente.find((x) => x.id === id); muda(e ? { equipamentoId: e.id, nome: e.nome, serie: e.serie, marca: e.marca, modelo: e.modelo, patrimonio: e.patrimonio, acessorios: e.acessorios } : { equipamentoId: null }); }} />}
-        <Texto rotulo="Equipamento" valor={q.nome} max={200} aoMudar={(v) => muda({ nome: v || null })} />
-        <div className="grid grid-cols-2 gap-3">{([['serie', 'Série'], ['patrimonio', 'Patrimônio'], ['marca', 'Marca'], ['modelo', 'Modelo']] as const).map(([k, t]) => <Texto key={k} rotulo={t} valor={q[k]} max={100} aoMudar={(v) => muda({ [k]: v || null })} />)}</div>
-        <Texto rotulo="Acessórios" valor={q.acessorios} max={500} aoMudar={(v) => muda({ acessorios: v || null })} />
-      </Folha>
+    <fieldset disabled={!edita} className="grid min-w-0 gap-4">
+      {lista.length === 0 && <p className="text-tinta2">Nenhum equipamento veio no escopo. Inclua os que você atender.</p>}
+      {lista.map((q, n) => (
+        <Folha key={q.id}>
+          <div className="flex items-start justify-between gap-2"><div><h3>{q.nome ?? `Equipamento ${n + 1}`}</h3>{q.equipamentoId && <p className="text-tinta2">{[detalheEquipamento(q), q.acessorios].filter(Boolean).join('. ')}</p>}{!q.previsto && <p className="text-tinta2">Incluído no local</p>}</div>
+            {edita && !q.previsto && <BotaoIcone icone="lixo" rotulo={`Tirar ${q.nome ?? 'equipamento'}`} onClick={() => gravar((l) => l.filter((x) => x.id !== q.id))} />}</div>
+          {!q.equipamentoId && <>
+            <Texto rotulo="Equipamento" obrigatorio valor={q.nome} max={200} aoMudar={(v) => muda(q, { nome: v || null })} />
+            <div className="grid grid-cols-2 gap-3">{([['serie', 'Série'], ['patrimonio', 'Patrimônio'], ['marca', 'Marca'], ['modelo', 'Modelo']] as const).map(([k, t]) => <Texto key={k} rotulo={t} valor={q[k]} max={100} aoMudar={(v) => muda(q, { [k]: v || null })} />)}</div>
+            <Texto rotulo="Acessórios" valor={q.acessorios} max={500} aoMudar={(v) => muda(q, { acessorios: v || null })} />
+          </>}
+          <div role="group" aria-label={`${nomeEquipamento(q)}: foi atendido?`} className="grid grid-cols-2 gap-2">{([[true, 'Atendido'], [false, 'Não atendido']] as const).map(([v, t]) => (
+            <button key={t} type="button" aria-pressed={q.atendido === v} onClick={() => muda(q, { atendido: v })} className={juntar('min-h-12 rounded-[4px] border font-semibold', q.atendido === v ? 'border-marca bg-marca text-white' : 'border-controle')}>{t}</button>))}</div>
+          <Texto rotulo={q.atendido === false ? 'Por que não foi atendido?' : 'Observação deste equipamento'} obrigatorio={q.atendido === false} linhas={2} max={1000} valor={q.observacao} aoMudar={(v) => muda(q, { observacao: v || null })} />
+        </Folha>))}
+      {edita && <Folha>
+        <h3>Incluir equipamento</h3>
+        {livres.length > 0 && <Selecao rotulo="Do cadastro do cliente" vazio="Escolha na lista" valor="" opcoes={livres.map((e) => [e.id, nomeEquipamento(e)] as const)} aoMudar={(id) => { const e = livres.find((x) => x.id === id); if (e) incluir(e); }} />}
+        <Botao icone="mais" onClick={() => incluir()}>{livres.length ? 'Não está na lista, vou digitar' : 'Digitar equipamento'}</Botao>
+      </Folha>}
       <Folha><Texto rotulo="Relato do cliente" ajuda="O que o cliente disse que precisa ou que está acontecendo." linhas={4} max={4000} valor={d.registro.relatoCliente} aoMudar={(v) => c.mudar({ relatoCliente: v || null })} /></Folha>
     </fieldset>
   );

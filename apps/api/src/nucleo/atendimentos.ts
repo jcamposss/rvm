@@ -1,5 +1,5 @@
 import {
-  acharConflitos, type AtendimentoLista, type Assinatura, type Atendimento, type Aviso, type CampoAtendimento, type CampoLista, type ConteudoRetrato, type Data, type Dispensa, type Execucao, formatarData, hojeSP, montarUrl, numeroOs, type Reserva, type RegistroCampo, registroVazio, type Retrato,
+  acharConflitos, type AtendimentoLista, type Assinatura, type Atendimento, type Aviso, type CampoAtendimento, type CampoLista, type ConteudoRetrato, type Data, type Dispensa, equipamentosDaVisita, type Execucao, formatarData, hojeSP, montarUrl, numeroOs, type Reserva, type RegistroCampo, registroVazio, type Retrato,
 } from '@rrvm/shared';
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/cliente.ts';
@@ -11,6 +11,7 @@ import { hashConteudoAssinado } from '../db/conteudo-assinado.ts';
 import { consultaAnexos, type LinhaAnexo, saidaAnexo } from './arquivos.ts';
 import { lerApontamentos } from './apontamentos.ts';
 import { MOTIVO_RESTRITO, veSensivel } from './documentos.ts';
+import { cadastroDasLinhas, previstosDaVisita, semRepetir } from './equipamentos.ts';
 import { assinaturaPendente, previstoDe } from './escopos.ts';
 import { saidaContato, saidaEndereco, saidaEquipamento } from '../rotas/cadastros.ts';
 
@@ -136,8 +137,11 @@ export async function lerAtendimento(tx: Db, q: Quem, id: string): Promise<Atend
   const valores = tem(q, 'apontamentos:ler');
   const vias = anexos.filter((x) => x.a.finalidade === 'via_assinada');
   const conflitos = aberto(l.a) ? await conflitosDe(tx, { ...l.a, profissionalIds: [lista!.responsavel.id, ...lista!.auxiliares.map((x) => x.id)] }) : [];
+  const feito = await execucao(tx, l.a, anexos, () => valores);
+  const equipamentos = equipamentosDaVisita(feito.registro, semRepetir(await previstosDaVisita(tx, l.a)));
+  const cadastro = await cadastroDasLinhas(tx, l.cliente.id, equipamentos);
   return {
-    ...lista!, ...(await execucao(tx, l.a, anexos, () => valores)), observacao: l.a.observacao, motivo: l.a.motivo, conflitos, ...(valores && { apontamentos: await lerApontamentos(tx, id) }),
+    ...lista!, ...feito, equipamentos: equipamentos.map((x) => ({ ...x, cadastroId: cadastro.get(x.id) ?? null })), observacao: l.a.observacao, motivo: l.a.motivo, conflitos, ...(valores && { apontamentos: await lerApontamentos(tx, id) }),
     viaAssinada: vias.length ? saidaAnexo(vias.at(-1)!) : null, outrosAnexos: anexos.filter((x) => x.a.finalidade === 'outro').map(saidaAnexo),
   };
 }
@@ -180,6 +184,7 @@ export async function lerCampo(tx: Db, q: Quem, acesso: Pick<AcessoCampo, 'a'>):
   const equipamentos = await tx.select().from(t.equipamentos).where(and(eq(t.equipamentos.clienteId, l.cliente.id), t.equipamentos.ativo)).orderBy(t.equipamentos.busca).limit(1000);
   const veiculos = await tx.select({ id: t.veiculos.id, nome: t.veiculos.descricao }).from(t.veiculos).where(eq(t.veiculos.ativo, true)).orderBy(t.veiculos.descricao);
   const escopos = await tx.select({ e: t.escopos, servico: t.servicos.nome }).from(t.atendimentoEscopos).innerJoin(t.escopos, eq(t.escopos.id, t.atendimentoEscopos.escopoId)).innerJoin(t.servicos, eq(t.servicos.id, t.escopos.servicoId)).where(eq(t.atendimentoEscopos.atendimentoId, id)).orderBy(t.escopos.codigo, t.escopos.id);
+  const previstos = await previstosDaVisita(tx, l.a);
   const documentos = await tx.select({ d: t.documentos, codigo: t.escopos.codigo, p: t.documentoPendencias, autor: t.usuarios.nome }).from(t.documentos).innerJoin(t.escopos, eq(t.escopos.id, t.documentos.escopoId))
     .leftJoin(t.documentoPendencias, and(eq(t.documentoPendencias.documentoId, t.documentos.id), isNull(t.documentoPendencias.resolvidaEm))).leftJoin(t.usuarios, eq(t.usuarios.id, t.documentoPendencias.autorId)).where(and(eq(t.documentos.atendimentoId, id), ne(t.documentos.estado, 'cancelado'))).orderBy(asc(t.documentos.criadoEm));
   // Quem corrige precisa ler o motivo; os demais, só se veem documento sensível.
@@ -187,7 +192,7 @@ export async function lerCampo(tx: Db, q: Quem, acesso: Pick<AcessoCampo, 'a'>):
   const [aceite] = await tx.select({ versao: t.textosAceite.versao, texto: t.textosAceite.texto }).from(t.configuracoes).innerJoin(t.textosAceite, eq(t.textosAceite.versao, t.configuracoes.textoAceiteVersao));
   return {
     ...lista!, ...(await execucao(tx, l.a, anexos, (x) => verApontamentos === 'todos' || (verApontamentos === 'proprios' && x.a.enviadoPor === q.usuario.id))), observacao: l.a.observacao, endereco: endereco ? saidaEndereco(endereco) : null, contato: contato ? saidaContato(contato) : null, equipamentosCliente: equipamentos.map(saidaEquipamento), veiculos,
-    detalhesEscopos: escopos.map(({ e, servico }) => ({ id: e.id, codigo: e.codigo, servico, descricao: e.descricao, previsto: previstoDe(e), materiais: e.materiais, ferramentas: e.ferramentas, epis: e.epis, instrumentos: e.instrumentos, material: e.material })),
+    detalhesEscopos: escopos.map(({ e, servico }) => ({ id: e.id, codigo: e.codigo, servico, descricao: e.descricao, previsto: previstoDe(e), materiais: e.materiais, ferramentas: e.ferramentas, epis: e.epis, instrumentos: e.instrumentos, material: e.material, equipamentos: previstos.get(e.id) ?? [] })),
     apontamentos: verApontamentos === 'nenhum' ? [] : await lerApontamentos(tx, id, verApontamentos === 'todos' ? undefined : q.usuario.profissionalId),
     documentos: documentos.map(({ d, codigo, p, autor }) => ({ id: d.id, tipo: d.tipo, numero: d.sensivel ? null : d.numero, titulo: d.sensivel ? null : d.titulo, quantidade: d.quantidade, estado: d.estado, versao: d.versao, escopo: { id: d.escopoId, codigo }, pendencia: p ? { motivo: d.sensivel && !corrige ? MOTIVO_RESTRITO : p.motivo, destino: p.destino, abertaEm: iso(p.abertaEm), autor: autor! } : null })),
     textoAceite: aceite!,

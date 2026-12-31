@@ -9,6 +9,7 @@ import type { Manipuladores } from '../http/registrar.ts';
 import { navegador } from '../http/sessao.ts';
 import { lerApontamentos, salvarApontamento } from '../nucleo/apontamentos.ts';
 import { comArquivo, consultaAnexos, inserirAnexo, saidaAnexo, sha256 } from '../nucleo/arquivos.ts';
+import { previstosDaVisita, semRepetir } from '../nucleo/equipamentos.ts';
 import { A, type AcessoCampo, acessoCampo, acessoPleno, anexosDoAtendimento, assinaturasDe, consultaAtendimentos, hashConteudo, lerCampo, lerChecklist, lerDispensa, lerLinhaAtendimento, lerRegistro, saidaCampoLista } from '../nucleo/atendimentos.ts';
 import { auditar, canonico, emIds, iso, notificar, type Quem, regra, semPermissao, transacao, transicaoInvalida } from '../nucleo/comum.ts';
 import { saidaContato, saidaEndereco } from './cadastros.ts';
@@ -60,10 +61,13 @@ async function conferirRegistro(tx: Db, x: AcessoCampo, r: RegistroCampo): Promi
   r.executados.forEach((e, n) => { if (!escopos.has(e.escopoId) || r.executados.findIndex((o) => o.escopoId === e.escopoId) !== n) campos.push({ caminho: `executados.${n}.escopoId`, mensagem: 'Escopo repetido ou de outro atendimento' }); });
   const fotos = new Map((await tx.select({ id: t.anexos.id, removidoEm: t.anexos.removidoEm }).from(t.anexos).where(eq(t.anexos.atendimentoId, x.a.id))).map((a) => [a.id, a.removidoEm]));
   r.avarias.forEach((a, n) => { if (a.anexoIds.some((id) => !fotos.has(id))) campos.push({ caminho: `avarias.${n}.anexoIds`, mensagem: 'Envie a foto antes do registro' }); });
-  if (r.equipamento.equipamentoId) {
-    const [e] = await tx.select({ id: t.equipamentos.id }).from(t.equipamentos).innerJoin(t.ordensServico, eq(t.ordensServico.clienteId, t.equipamentos.clienteId)).where(and(eq(t.equipamentos.id, r.equipamento.equipamentoId), eq(t.ordensServico.id, x.a.osId)));
-    if (!e) campos.push({ caminho: 'equipamento.equipamentoId', mensagem: 'Este equipamento não é do cliente' });
+  const citados = [r.equipamento, ...r.equipamentos].flatMap((q) => q.equipamentoId ?? []);
+  if (citados.length) {
+    const doCliente = new Set((await tx.select({ id: t.equipamentos.id }).from(t.equipamentos).innerJoin(t.ordensServico, eq(t.ordensServico.clienteId, t.equipamentos.clienteId)).where(and(emIds(t.equipamentos.id, citados), eq(t.ordensServico.id, x.a.osId)))).map((e) => e.id));
+    if (r.equipamento.equipamentoId && !doCliente.has(r.equipamento.equipamentoId)) campos.push({ caminho: 'equipamento.equipamentoId', mensagem: 'Este equipamento não é do cliente' });
+    r.equipamentos.forEach((q, n) => { if (q.equipamentoId && !doCliente.has(q.equipamentoId)) campos.push({ caminho: `equipamentos.${n}.equipamentoId`, mensagem: 'Este equipamento não é do cliente' }); });
   }
+  r.equipamentos.forEach((q, n) => { if (r.equipamentos.findIndex((o) => o.id === q.id || (q.equipamentoId && o.equipamentoId === q.equipamentoId)) !== n) campos.push({ caminho: `equipamentos.${n}.id`, mensagem: 'Este equipamento está repetido' }); });
   if (campos.length) throw new ErroApi('regra_violada', 'O registro cita itens que não são deste atendimento.', { campos });
   return { ...r, avarias: r.avarias.map((a) => ({ ...a, anexoIds: a.anexoIds.filter((id) => !fotos.get(id)) })) };
 }
@@ -136,7 +140,7 @@ export const campo = {
     const l = await lerLinhaAtendimento(tx, a.id);
     const [lista] = await saidaCampoLista(tx, c, [l]);
     const checklist = await lerChecklist(tx, a.id);
-    const pendencias = pendenciasParaConcluir(registro, { checklist, escopos: lista!.escopos, assinaturaTecnicoValida: valida('tecnico'), clienteResolvido: valida('cliente') || dispensa != null });
+    const pendencias = pendenciasParaConcluir(registro, { checklist, escopos: lista!.escopos, equipamentosPrevistos: semRepetir(await previstosDaVisita(tx, a)), assinaturaTecnicoValida: valida('tecnico'), clienteResolvido: valida('cliente') || dispensa != null });
     if (pendencias.length) throw new ErroApi('regra_violada', 'Faltam informações para concluir.', { campos: pendencias });
     const terminoReal = instante(c.corpo.em, (await ultimaPausa(tx, a.id))?.fim ?? a.inicioReal, 'O término não pode ser antes do início nem da última pausa.');
 

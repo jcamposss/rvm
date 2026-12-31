@@ -1,4 +1,5 @@
 import { type Aviso, type Cliente, type ClienteLista, type Equipamento, formatarCpfCnpj, hojeSP, limparDocumento, normalizarTexto, type PedidoConfirmacao, type Profissional, type Servico, somarDias, type Veiculo } from '@rrvm/shared';
+import { historicoEquipamento } from '../nucleo/equipamentos.ts';
 import { and, asc, desc, eq, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/cliente.ts';
 import * as t from '../db/schema.ts';
@@ -85,7 +86,7 @@ export function saidaEquipamento(e: typeof t.equipamentos.$inferSelect): Equipam
     nr13: e.nr13Tipo ? { tipo: e.nr13Tipo, categoria: e.nr13Categoria, pmta: e.nr13Pmta, ano: e.nr13Ano, fluidoClasse: e.nr13FluidoClasse, proximaInspecaoExterna: e.nr13ProximaExterna, proximaInspecaoInterna: e.nr13ProximaInterna } : null,
   };
 }
-const colunasEquipamento = ({ nr13: n, ...e }: Contexto<'equipamentos.criar'>['corpo']) => ({
+const colunasEquipamento = ({ nr13: n, ...e }: Omit<Contexto<'equipamentos.criar'>['corpo'], 'origemRegistroId'>) => ({
   nome: e.nome, serie: e.serie, marca: e.marca, modelo: e.modelo, patrimonio: e.patrimonio, acessorios: e.acessorios, nr13Tipo: n?.tipo ?? null, nr13Categoria: n?.categoria ?? null, nr13Pmta: n?.pmta ?? null, nr13Ano: n?.ano ?? null,
   nr13FluidoClasse: n?.fluidoClasse ?? null, nr13ProximaExterna: n?.proximaInspecaoExterna ?? null, nr13ProximaInterna: n?.proximaInspecaoInterna ?? null,
 });
@@ -154,11 +155,12 @@ export const cadastros = {
   },
   'equipamentos.criar': (c) => transacao(c.db, async (tx) => {
     if (!(await tx.select({ id: t.clientes.id }).from(t.clientes).where(eq(t.clientes.id, c.params.id))).length) throw naoEncontrado();
-    const [e] = await tx.insert(t.equipamentos).values({ clienteId: c.params.id, ...colunasEquipamento(c.corpo) }).returning();
+    const [e] = await tx.insert(t.equipamentos).values({ clienteId: c.params.id, ...colunasEquipamento(c.corpo), origemRegistroId: c.corpo.origemRegistroId }).returning();
     const novo = saidaEquipamento(e!);
     await auditar(tx, c, { acao: 'criar', entidade: 'equipamento', entidadeId: novo.id, resumo: `Criou o equipamento ${novo.nome}`, depois: { ...novo, avisos: undefined } });
     return novo;
   }),
+  'equipamentos.historico': (c) => historicoEquipamento(c.db, c, c.params.id),
   'equipamentos.atualizar': (c) => transacao(c.db, async (tx) => {
     const [e] = await tx.select().from(t.equipamentos).where(eq(t.equipamentos.id, c.params.id)).for('update');
     if (!e) throw naoEncontrado();

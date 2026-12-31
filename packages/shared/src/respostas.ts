@@ -8,7 +8,8 @@ import type { Data, Mes, ChavePeriodo, Periodicidade } from './datas.ts';
 import type { Quantidades } from './status.ts';
 import type { Desconto, ItemCalculado, PropostaCalculada } from './dinheiro.ts';
 import type { CodigoIndicador, Faixa, Faixas, MotivoExclusao, Unidade } from './indicadores.ts';
-import type { RegistroCampo } from './campo.ts';
+import type { EquipamentoCampo, RegistroCampo } from './campo.ts';
+import type { EquipamentoRef } from './equipamento.ts';
 import type { CodigoConfirmacao } from './entradas.ts';
 
 export type Id = string;
@@ -65,6 +66,15 @@ export type ClienteLista = { id: Id; razaoSocial: string; nomeFantasia: string |
 export type Cliente = { id: Id; razaoSocial: string; nomeFantasia: string | null; cpfCnpj: string | null; observacao: string | null; enderecos: Endereco[]; contatos: Contato[]; ativo: boolean; /** Pode ser excluído (sem proposta, OS ou nota). */ excluivel: boolean; criadoEm: Instante; versao: number };
 export type DadosNr13 = { tipo: e.TipoNr13; categoria: string | null; pmta: string | null; ano: number | null; fluidoClasse: string | null; proximaInspecaoExterna: Data | null; proximaInspecaoInterna: Data | null };
 export type Equipamento = { id: Id; clienteId: Id; nome: string; serie: string | null; marca: string | null; modelo: string | null; patrimonio: string | null; acessorios: string | null; nr13: DadosNr13 | null; ativo: boolean; avisos: Aviso[]; versao: number };
+/** Histórico: uma linha por visita em que o técnico registrou o equipamento. */
+export type VisitaEquipamento = {
+  atendimentoId: Id; os: { id: Id; numero: string }; data: Data; estado: e.EstadoAtendimento; responsavel: string; servicos: { codigo: string; nome: string }[];
+  atendido: boolean | null; observacao: string | null; descricao: string | null; /** serie = o técnico digitou, e o número de série bate. */ vinculo: 'cadastro' | 'serie'; fotos: number; /** documentos:ler. Da visita inteira. */ documentos?: { tipo: e.TipoDocumento; quantidade: number }[];
+};
+export type HistoricoEquipamento = {
+  equipamento: Equipamento; cliente: Ref; visitas: VisitaEquipamento[];
+  /** Escopos não cancelados que ainda vão atender o equipamento. */ abertos: { id: Id; codigo: string; servico: string; status: e.Status; dataPlanejada: Data | null }[];
+};
 /** O que se faz e com o quê. porUnidade só existe no serviço e no item da proposta: no escopo a conta já foi feita. */
 export type ModeloTecnico = {
   atividades: { texto: string; obrigatoria: boolean }[]; materiais: { descricao: string; quantidadeMilesimos: number; unidade: string; porUnidade?: boolean }[];
@@ -84,6 +94,7 @@ export type ItemProposta = ItemCalculado & {
   municipioExecucao: string | null; previsto: Quantidades | null; diasPlanejados: number | null;
   /** null = o do serviço, sem ajuste. */ escopo: ModeloTecnico | null; motivoEscopo: string | null;
   /** O que a aprovação cria (ou criaria hoje). Ausente em revisões guardadas antes deste campo existir. */ escopoPronto?: Omit<ModeloEscopo, 'previstoPorUnidade'>;
+  /** Ausente em revisões antigas. */ equipamentos?: EquipamentoRef[];
 };
 export type Proposta = Omit<PropostaLista, 'qtdItens' | 'totalCentavos'> & Omit<PropostaCalculada, 'itens'> & {
   contatoId: Id | null; enderecoId: Id | null; contrato: { mesInicial: Mes; meses: number } | null; desconto: Desconto | null; itens: ItemProposta[];
@@ -106,7 +117,7 @@ export type EscopoLista = {
 export type Escopo = Omit<EscopoLista, 'previsto' | 'executado' | 'liberado'> & ModeloEscopo & {
   proposta: { id: Id; numero: number } | null; descricao: string | null; natureza: e.Natureza; municipioExecucao: string | null; exigeArt: boolean;
   executado: Quantidades; liberado: Quantidades; previstoTotal: number | null; executadoTotal: number | null; liberadoTotal: number;
-  observacao: string | null; observacaoPlanejamento: string | null; motivoAvulso: string | null; devolucaoSuporte: Data | null;
+  /** Do cliente, que este escopo atende. */ equipamentos: EquipamentoRef[]; observacao: string | null; observacaoPlanejamento: string | null; motivoAvulso: string | null; devolucaoSuporte: Data | null;
   /** notas:ler em qualquer alcance. */ situacaoFaturamento?: e.SituacaoFaturamento;
   cancelamento: { em: Instante; motivo: string; autor: string } | null; conclusaoAdministrativa: Data | null; avisos: Aviso[];
 };
@@ -157,6 +168,7 @@ export type ConteudoRetrato = {
 };
 export type Atendimento = AtendimentoLista & Execucao & {
   observacao: string | null; motivo: string | null; conflitos: { atendimentoId: Id; texto: string }[]; /** apontamentos:ler */ apontamentos?: Apontamento[]; viaAssinada: Anexo | null; outrosAnexos: Anexo[];
+  /** cadastroId: equipamento do cliente a que a linha corresponde; null = ainda não cadastrado. */ equipamentos: (EquipamentoCampo & { previsto: boolean; cadastroId: Id | null })[];
 };
 
 /* ---------- Campo (técnico): nunca traz preço, desconto, valor de escopo ou nota ---------- */
@@ -164,7 +176,7 @@ export type CampoLista = Omit<AtendimentoLista, 'importado'> & { papel: 'respons
 /** Tudo que a tela precisa para funcionar sem internet depois de aberta uma vez. */
 export type CampoAtendimento = CampoLista & Execucao & {
   observacao: string | null; endereco: Endereco | null; contato: Contato | null; equipamentosCliente: Equipamento[]; veiculos: Ref[];
-  detalhesEscopos: { id: Id; codigo: string; servico: string; descricao: string | null; previsto: Quantidades; materiais: ModeloEscopo['materiais']; ferramentas: string[]; epis: string[]; instrumentos: string[]; material: e.Material }[];
+  detalhesEscopos: { id: Id; codigo: string; servico: string; descricao: string | null; previsto: Quantidades; materiais: ModeloEscopo['materiais']; ferramentas: string[]; epis: string[]; instrumentos: string[]; material: e.Material; /** Do escopo, menos os já atendidos em outra visita. */ equipamentos: EquipamentoRef[] }[];
   /** Responsável: de toda a equipe. Auxiliar: só o próprio. */ apontamentos: Apontamento[];
   documentos: DocumentoCampo[]; textoAceite: { versao: number; texto: string };
 };

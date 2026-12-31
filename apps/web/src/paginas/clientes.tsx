@@ -1,14 +1,15 @@
-import { type Cliente, dataSP, type Equipamento, formatarCpfCnpj, formatarData, ROTULO_TIPO_NR13, type TipoNr13, UFS, type Uf } from '@rrvm/shared';
+import { type Cliente, dataSP, type Equipamento, formatarCpfCnpj, formatarData, UFS, type Uf } from '@rrvm/shared';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useAcao, useApi } from '../nucleo/consulta.ts';
 import { useFiltros } from '../nucleo/filtros.ts';
 import { usePode } from '../nucleo/sessao.tsx';
-import { formatarTelefoneLink, novoId, opcoes } from '../nucleo/util.ts';
-import { Botao, BotaoLink, Cabecalho, Consulta, Dados, ListaAvisos, Pagina, Secao, Selo, Vazio } from '../ui/basicos.tsx';
-import { BarraSalvar, Formulario, Linhas, Marcar, Numero, Selecao, Texto } from '../ui/campos.tsx';
-import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
+import { formatarTelefoneLink, novoId } from '../nucleo/util.ts';
+import { Botao, BotaoLink, Cabecalho, Consulta, Dados, Elo, ListaAvisos, Pagina, Secao, Selo, Vazio } from '../ui/basicos.tsx';
+import { BarraSalvar, Formulario, Linhas, Marcar, Selecao, Texto } from '../ui/campos.tsx';
+import { useDialogos } from '../ui/dialogos.tsx';
 import { textoNr13 } from '../ui/dominio.tsx';
+import { FormularioEquipamento } from '../ui/equipamentos.tsx';
 import { Filtros, Lista, ListaPaginada } from '../ui/lista.tsx';
 
 export function Clientes() {
@@ -135,35 +136,9 @@ function Equipamentos({ clienteId, altera }: { clienteId: string; altera: boolea
             <p className="text-tinta2">{[e.marca, e.modelo, e.serie && `série ${e.serie}`, e.patrimonio && `patrimônio ${e.patrimonio}`].filter(Boolean).join(', ') || 'Sem detalhes'}</p>
             {e.nr13 && <p>{textoNr13(e.nr13)}{(e.nr13.proximaInspecaoExterna || e.nr13.proximaInspecaoInterna) && <span className="block text-tinta2">Próxima inspeção: {[e.nr13.proximaInspecaoExterna && `externa ${formatarData(e.nr13.proximaInspecaoExterna)}`, e.nr13.proximaInspecaoInterna && `interna ${formatarData(e.nr13.proximaInspecaoInterna)}`].filter(Boolean).join(', ')}</span>}</p>}
             <ListaAvisos avisos={e.avisos} />
+            <p><Elo para={`/equipamentos/${e.id}`}>Ver histórico</Elo></p>
           </li>))}</ul>)}</Consulta>
       {aberto && <FormularioEquipamento clienteId={clienteId} inicial={aberto === 'novo' ? undefined : aberto} fechar={() => setAberto(null)} />}
     </Secao>
-  );
-}
-function FormularioEquipamento({ clienteId, inicial: e, fechar }: { clienteId: string; inicial?: Equipamento; fechar: () => void }) {
-  const [f, setF] = useState({ nome: e?.nome ?? '', serie: e?.serie ?? '', marca: e?.marca ?? '', modelo: e?.modelo ?? '', patrimonio: e?.patrimonio ?? '', acessorios: e?.acessorios ?? '', ativo: e?.ativo ?? true });
-  const [n, setN] = useState(e?.nr13 ?? null);
-  const criar = useAcao('equipamentos.criar', { sucesso: 'Equipamento cadastrado' });
-  const salvar = useAcao('equipamentos.atualizar', { sucesso: 'Equipamento salvo', aoDescartar: fechar });
-  const { ativo, ...dados } = f;
-  const enviar = async () => { const r = e ? await salvar.enviar({ params: { id: e.id }, corpo: { ...dados, nr13: n, ativo, versao: e.versao } }) : await criar.enviar({ params: { id: clienteId }, corpo: { ...dados, nr13: n } }); if (r) fechar(); };
-  return (
-    <Dialogo aberto largo titulo={e ? 'Editar equipamento' : 'Novo equipamento'} aoFechar={fechar}>
-      <Formulario erros={e ? salvar.erros : criar.erros} aoEnviar={() => void enviar()} className="gap-4">
-        <div className="grid grid-cols-2 gap-3"><Texto className="col-span-2" rotulo="Equipamento" obrigatorio nome="nome" max={200} valor={f.nome} aoMudar={(nome) => setF({ ...f, nome })} />
-          {([['marca', 'Marca'], ['modelo', 'Modelo'], ['serie', 'Número de série'], ['patrimonio', 'Patrimônio']] as const).map(([k, t]) => <Texto key={k} rotulo={t} nome={k} max={100} valor={f[k]} aoMudar={(v) => setF({ ...f, [k]: v })} />)}
-          <Texto className="col-span-2" rotulo="Acessórios" nome="acessorios" max={500} valor={f.acessorios} aoMudar={(acessorios) => setF({ ...f, acessorios })} /></div>
-        <Marcar rotulo="Sujeito à NR-13" ajuda="Caldeira, vaso de pressão, tubulação ou tanque" valor={!!n} aoMudar={(v) => setN(v ? { tipo: 'caldeira', categoria: null, pmta: null, ano: null, fluidoClasse: null, proximaInspecaoExterna: null, proximaInspecaoInterna: null } : null)} />
-        {n && <div className="grid grid-cols-2 gap-3 border-l-4 border-marca pl-4">
-          <Selecao rotulo="Tipo" nome="nr13.tipo" valor={n.tipo} opcoes={opcoes(ROTULO_TIPO_NR13)} aoMudar={(tipo: TipoNr13) => setN({ ...n, tipo })} /><Texto rotulo="Categoria" nome="nr13.categoria" max={20} valor={n.categoria} aoMudar={(v) => setN({ ...n, categoria: v || null })} />
-          <Texto rotulo="PMTA" nome="nr13.pmta" ajuda="Pressão máxima de trabalho, com a unidade" max={40} valor={n.pmta} aoMudar={(v) => setN({ ...n, pmta: v || null })} /><Numero rotulo="Ano de fabricação" nome="nr13.ano" valor={n.ano} aoMudar={(ano) => setN({ ...n, ano })} />
-          <Texto className="col-span-2" rotulo="Fluido e classe" nome="nr13.fluidoClasse" max={100} valor={n.fluidoClasse} aoMudar={(v) => setN({ ...n, fluidoClasse: v || null })} />
-          <Texto rotulo="Próxima inspeção externa" tipo="date" nome="nr13.proximaInspecaoExterna" valor={n.proximaInspecaoExterna} aoMudar={(v) => setN({ ...n, proximaInspecaoExterna: v || null })} /><Texto rotulo="Próxima inspeção interna" tipo="date" nome="nr13.proximaInspecaoInterna" valor={n.proximaInspecaoInterna} aoMudar={(v) => setN({ ...n, proximaInspecaoInterna: v || null })} />
-          <p className="col-span-2 text-tinta2">As datas são definidas pelo Profissional Legalmente Habilitado (PLH). O sistema só avisa quando estiverem perto.</p>
-        </div>}
-        {e && <Marcar rotulo="Equipamento ativo" valor={ativo} aoMudar={(v) => setF({ ...f, ativo: v })} />}
-        <div className="flex justify-end gap-2"><Botao onClick={fechar}>Voltar</Botao><Botao type="submit" tom="principal" carregando={criar.enviando || salvar.enviando}>Salvar equipamento</Botao></div>
-      </Formulario>
-    </Dialogo>
   );
 }

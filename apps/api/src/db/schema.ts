@@ -112,6 +112,7 @@ export const equipamentos = pgTable('equipamentos', {
   /** null = sem dados de NR-13. */ nr13Tipo: text('nr13_tipo', { enum: e.TIPOS_NR13 }), nr13Categoria: text('nr13_categoria'), nr13Pmta: text('nr13_pmta'), nr13Ano: integer('nr13_ano'),
   nr13FluidoClasse: text('nr13_fluido_classe'), nr13ProximaExterna: dia('nr13_proxima_externa'), nr13ProximaInterna: dia('nr13_proxima_interna'),
   busca: busca('busca', sql`sem_acento(nome || ' ' || coalesce(serie, '') || ' ' || coalesce(marca, '') || ' ' || coalesce(modelo, '') || ' ' || coalesce(patrimonio, ''))`),
+  /** Linha digitada em campo que deu origem ao cadastro (registros_campo.registro.equipamentos[].id). */ origemRegistroId: uuid('origem_registro_id'),
   ativo: boolean('ativo').notNull().default(true), ...editavel(),
 }, (t) => [
   index('equipamentos_cliente').on(t.clienteId), um('equipamentos_nr13_tipo', t.nr13Tipo, e.TIPOS_NR13),
@@ -166,6 +167,7 @@ export const propostaItens = pgTable('proposta_itens', {
   unitarioCentavos: centavos('unitario_centavos').notNull(), ...descontoColunas(), natureza: text('natureza', { enum: e.NATUREZAS }).notNull().default('servico'),
   municipioExecucao: text('municipio_execucao'), /** null = usar o do modelo. */ previsto: jsonb('previsto').$type<Quantidades>(), diasPlanejados: integer('dias_planejados'),
   /** null = usar o do serviço. */ escopo: jsonb('escopo').$type<ModeloTecnico>(), motivoEscopo: text('motivo_escopo'),
+  /** Do cliente da proposta. Lista, e não tabela: equipamento não é excluído, e a regra confere o cliente. */ equipamentoIds: uuid('equipamento_ids').array().notNull().default([]),
   subtotalCentavos: centavos('subtotal_centavos').notNull(), descontoItemCentavos: centavos('desconto_item_centavos').notNull(),
   descontoRateadoCentavos: centavos('desconto_rateado_centavos').notNull(), liquidoCentavos: centavos('liquido_centavos').notNull(),
 }, (t) => [
@@ -200,6 +202,7 @@ export const escopos = pgTable('escopos', {
   ferramentas: jsonb('ferramentas').$type<string[]>().notNull().default([]), epis: jsonb('epis').$type<string[]>().notNull().default([]), instrumentos: jsonb('instrumentos').$type<string[]>().notNull().default([]),
   profissionais: jsonb('profissionais').$type<ModeloEscopo['profissionais']>().notNull().default([]),
   /** null = valor não informado (importado). */ valorCentavos: centavos('valor_centavos'),
+  /** Copiados do item na aprovação; o Planejamento pode mudar. */ equipamentoIds: uuid('equipamento_ids').array().notNull().default([]),
   observacao: text('observacao'), observacaoPlanejamento: text('observacao_planejamento'), motivoAvulso: text('motivo_avulso'),
   material: text('material', { enum: e.MATERIAIS }).notNull().default('nao_aplicavel'),
   /** Liberação técnica total. */ dataLiberacao: dia('data_liberacao'), conclusaoAdministrativa: dia('conclusao_administrativa'),
@@ -216,6 +219,7 @@ export const escopos = pgTable('escopos', {
   check('escopos_encerramento', sql`(${t.encerramentoFaturamentoEm} is null) = (${t.encerramentoFaturamentoMotivo} is null)`),
   check('escopos_administrativo', sql`${t.conclusaoAdministrativa} is null or not ${t.exigeCampo}`),
   index('escopos_os').on(t.osId), index('escopos_servico').on(t.servicoId), index('escopos_item').on(t.propostaItemId), index('escopos_envio').on(t.dataEnvioEscopo), index('escopos_liberacao').on(t.dataLiberacao), index('escopos_controladoria').on(t.envioControladoria),
+  index('escopos_equipamentos').using('gin', t.equipamentoIds),
 ]);
 
 /** Números de OS de papel: N:N com escopo. */

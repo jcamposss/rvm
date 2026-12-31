@@ -16,6 +16,7 @@ import { Limite } from './ui/limite.tsx';
 const parte = <M, K extends keyof M>(carregar: () => Promise<M>, nome: K) => lazy(async () => ({ default: (await carregar())[nome] as ComponentType }));
 const inicio = () => import('./paginas/inicio.tsx');
 const clientes = () => import('./paginas/clientes.tsx');
+const equipamento = () => import('./paginas/equipamento.tsx');
 const servicos = () => import('./paginas/servicos.tsx');
 const propostas = () => import('./paginas/propostas.tsx');
 const os = () => import('./paginas/os.tsx');
@@ -35,6 +36,7 @@ const importador = () => import('./paginas/importador.tsx');
 /** O terceiro valor é o que o perfil precisa para abrir a tela pelo endereço. A API confere de novo em cada pedido. */
 const TELAS: [string, ComponentType, Permissao?][] = [
   ['clientes', parte(clientes, 'Clientes'), 'clientes:ler'], ['clientes/novo', parte(clientes, 'NovoCliente'), 'clientes:alterar'], ['clientes/:id', parte(clientes, 'VerCliente'), 'clientes:ler'], ['clientes/:id/editar', parte(clientes, 'EditarCliente'), 'clientes:alterar'],
+  ['equipamentos/:id', parte(equipamento, 'VerEquipamento'), 'clientes:ler'],
   ['servicos', parte(servicos, 'Servicos'), 'catalogo:ler'], ['servicos/novo', parte(servicos, 'NovoServico'), 'catalogo:alterar'], ['servicos/:id', parte(servicos, 'EditarServico'), 'catalogo:ler'],
   ['propostas', parte(propostas, 'Propostas'), 'precos:ler'], ['propostas/nova', parte(propostas, 'NovaProposta'), 'precos:alterar'], ['propostas/:id', parte(propostas, 'VerProposta'), 'precos:ler'], ['propostas/:id/editar', parte(propostas, 'EditarProposta'), 'precos:alterar'], ['propostas/:id/revisoes/:revisao', parte(propostas, 'VerRevisao'), 'precos:ler'],
   ['os', parte(os, 'ListaOs'), 'escopos:ler'], ['os/:id', parte(os, 'VerOs'), 'escopos:ler'], ['escopos/:id', parte(escopo, 'VerEscopo'), 'escopos:ler'], ['escopos/:id/editar', parte(escopo, 'EditarEscopo'), 'escopos:alterar'],

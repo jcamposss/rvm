@@ -1,5 +1,5 @@
 import {
-  acharConflitos, acoesPossiveis, type Apontamento, type Atendimento, type AtendimentoLista, formatarData, formatarDataHora, formatarReais, MAQUINA_ATENDIMENTO, type Ref, type Reserva, ROTULO_AVARIA, ROTULO_CATEGORIA_DESPESA, ROTULO_DISPENSA_ASSINATURA,
+  acharConflitos, acoesPossiveis, type Apontamento, type Atendimento, type AtendimentoLista, detalheEquipamento, type EquipamentoCampo, formatarData, formatarDataHora, formatarReais, MAQUINA_ATENDIMENTO, type Ref, type Reserva, ROTULO_AVARIA, ROTULO_CATEGORIA_DESPESA, ROTULO_DISPENSA_ASSINATURA,
   ROTULO_OCORRENCIA, ROTULO_SITUACAO_DESPESA, ROTULO_TESTE, ROTULO_TIPO_SERVICO_OS, somarDias,
 } from '@rrvm/shared';
 import { useState } from 'react';
@@ -12,6 +12,7 @@ import { Abas, Botao, BotaoArquivo, BotaoLink, Cabecalho, Consulta, Dados, Elo, 
 import { buscarOs } from '../ui/buscas.ts';
 import { BarraSalvar, BuscaOpcao, CampoArquivo, Dinheiro, Formulario, GrupoMarcar, Linhas, Marcar, Numero, type OpcaoBusca, Selecao, Texto } from '../ui/campos.tsx';
 import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
+import { FormularioEquipamento } from '../ui/equipamentos.tsx';
 import { periodoAtendimento, SeloAtendimento, SeloStatus, textoQuantidades } from '../ui/dominio.tsx';
 
 /* ---------- Agendar ---------- */
@@ -144,13 +145,22 @@ function Visita({ a }: { a: Atendimento }) {
   );
 }
 function Registro({ a }: { a: Atendimento }) {
+  const pode = usePode();
+  const [cadastrar, setCadastrar] = useState<EquipamentoCampo | null>(null);
   const r = a.registro;
   const feitos = new Map(r.checklist.map((c) => [c.id, c]));
   if (['agendado', 'encaminhado', 'cancelado'].includes(a.estado)) return <Vazio titulo="O técnico ainda não começou" />;
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <Secao titulo="Serviço"><Dados colunas={1} itens={[['Tipo', r.tiposServico.map((t) => (t === 'outros' ? r.tipoServicoOutro ?? 'Outros' : ROTULO_TIPO_SERVICO_OS[t])).join(', ')], ['Relato do cliente', r.relatoCliente], ['O que foi feito', r.descricao], ['Observações', r.observacoes], ['Quantidade executada', r.executados.map((e) => `${a.escopos.find((y) => y.id === e.escopoId)?.codigo ?? ''}: ${textoQuantidades(e) || 'nada informado'}`).join('\n')]]} /></Secao>
-      <Secao titulo="Equipamento"><Dados colunas={2} itens={[['Equipamento', r.equipamento.nome], ['Série', r.equipamento.serie], ['Marca', r.equipamento.marca], ['Modelo', r.equipamento.modelo], ['Patrimônio', r.equipamento.patrimonio], ['Acessórios', r.equipamento.acessorios]]} /></Secao>
+      <Secao titulo="Equipamentos">{a.equipamentos.length ? <ul>{a.equipamentos.map((q) => (
+        <li key={q.id} className="grid gap-1 border-t border-linha py-3 first:border-0 first:pt-0 last:pb-0">
+          <div className="flex items-start justify-between gap-3"><p>{q.cadastroId && pode('clientes:ler') ? <Elo para={`/equipamentos/${q.cadastroId}`}>{q.nome}</Elo> : <span className="font-semibold">{q.nome ?? 'Sem nome'}</span>}</p><Selo tom={q.atendido ? 'verde' : q.atendido === false ? 'vermelho' : 'amarelo'}>{q.atendido ? 'Atendido' : q.atendido === false ? 'Não atendido' : 'Falta responder'}</Selo></div>
+          <p className="text-tinta2">{detalheEquipamento(q)}{q.acessorios && `. Acessórios: ${q.acessorios}`}</p>
+          {q.observacao && <p>{q.observacao}</p>}
+          {!q.cadastroId && q.nome && <div className="flex flex-wrap items-center gap-3"><p className="text-tinta2">Digitado pelo técnico: ainda não está no cadastro do cliente.</p>{pode('clientes:alterar') && <Botao icone="mais" onClick={() => setCadastrar(q)}>Cadastrar no cliente</Botao>}</div>}
+        </li>))}</ul> : <p className="text-tinta2">Nenhum equipamento informado.</p>}</Secao>
+      {cadastrar && <FormularioEquipamento clienteId={a.cliente.id} sugestao={cadastrar} fechar={() => setCadastrar(null)} />}
       <Secao titulo="Checklist">{a.checklist.length ? <ul>{a.checklist.map((c) => <li key={c.id} className="flex items-start justify-between gap-3 border-t border-linha py-2 first:border-0"><span>{c.texto}{feitos.get(c.id)?.observacao && <span className="block text-tinta2">{feitos.get(c.id)!.observacao}</span>}</span>{feitos.get(c.id)?.concluido ? <Selo tom="verde" icone="certo">Feito</Selo> : <Selo tom={c.obrigatoria ? 'amarelo' : 'neutro'}>{c.obrigatoria ? 'Falta' : 'Não feito'}</Selo>}</li>)}</ul> : <p className="text-tinta2">Sem itens.</p>}</Secao>
       <div className="grid content-start gap-6">
         <Secao titulo="Testes">{r.testes.length ? <ul>{r.testes.map((t) => <li key={t.teste} className="flex justify-between gap-3 border-t border-linha py-1.5 first:border-0"><span>{ROTULO_TESTE[t.teste]}{t.outro && `: ${t.outro}`}</span><b>{t.quantidade}</b></li>)}</ul> : <p className="text-tinta2">Nenhum teste.</p>}</Secao>

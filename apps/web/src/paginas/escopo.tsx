@@ -13,6 +13,7 @@ import { BarraSalvar, Dinheiro, Formulario, GrupoMarcar, ListaTextos, Marcar, Se
 import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
 import { DocumentosDoEscopo } from '../ui/documentos.tsx';
 import { CartaoAtendimento, LinhaEscopo, QuadroQuantidades, SeloStatus, SeloSuporte } from '../ui/dominio.tsx';
+import { EscolherEquipamentos, ListaEquipamentos } from '../ui/equipamentos.tsx';
 import { abrirModelo, EditorModelo, fecharModelo, QuadroTecnico } from '../ui/modelo.tsx';
 
 type Aba = 'resumo' | 'planejamento' | 'documentos' | 'historico';
@@ -74,6 +75,7 @@ function Resumo({ e, abrirValor }: { e: Escopo; abrirValor: () => void }) {
           {e.descricao && <p className="mb-4 max-w-prose whitespace-pre-line">{e.descricao}</p>}
           <QuadroTecnico m={e} />
         </Secao>
+        <Secao titulo="Equipamentos">{e.equipamentos.length ? <ListaEquipamentos lista={e.equipamentos} elo={pode('clientes:ler')} /> : <p className="text-tinta2">Nenhum equipamento escolhido. Em "Editar escopo" você escolhe; sem isso, o técnico informa no local.</p>}</Secao>
         {e.observacao && <Secao titulo="Observação"><p className="whitespace-pre-line">{e.observacao}</p></Secao>}
       </div>
       <div className="grid content-start gap-6">
@@ -148,11 +150,12 @@ function Editor({ e, aoDescartar }: { e: Escopo; aoDescartar: () => void }) {
   const ir = useNavigate();
   const [m, setM] = useState(() => abrirModelo(e));
   const [f, setF] = useState({ descricao: e.descricao ?? '', observacao: e.observacao ?? '', municipioExecucao: e.municipioExecucao ?? '', natureza: e.natureza as Natureza, grupo: e.grupo as GrupoServico, exigeCampo: e.exigeCampo, exigeArt: e.exigeArt, dataEnvioEscopo: e.dataEnvioEscopo ?? '' });
+  const [equipamentoIds, setEquipamentoIds] = useState(() => e.equipamentos.map((x) => x.id));
   const [motivo, setMotivo] = useState('');
   const a = useAcao('escopos.atualizar', { sucesso: 'Escopo salvo', aoDescartar });
   const enviar = async () => {
     const { dataEnvioEscopo, ...r } = f;
-    const x = await a.enviar({ params: { id: e.id }, corpo: { versao: e.versao, motivo, ...r, ...(dataEnvioEscopo ? { dataEnvioEscopo } : {}), ...fecharModelo(m) } });
+    const x = await a.enviar({ params: { id: e.id }, corpo: { versao: e.versao, motivo, equipamentoIds, ...r, ...(dataEnvioEscopo ? { dataEnvioEscopo } : {}), ...fecharModelo(m) } });
     if (x) void ir(`/escopos/${e.id}`);
   };
   return (
@@ -160,6 +163,7 @@ function Editor({ e, aoDescartar }: { e: Escopo; aoDescartar: () => void }) {
       {e.dataLiberacao && <Recado tom="amarelo" titulo={`Já entregue ao Suporte em ${formatarData(e.dataLiberacao)}`}>Mudar os documentos previstos pode devolver o escopo para "Reagendar".</Recado>}
       {e.termino && !e.dataLiberacao && <Recado>O serviço já foi executado. A OS assinada guarda o que valia na hora e não muda.</Recado>}
       <Secao titulo="Escopo"><EditorModelo f={m} muda={(p) => setM((x) => ({ ...x, ...p }))} prefixo="" /></Secao>
+      <Secao titulo="Equipamentos do cliente" sub="O técnico recebe esta lista já escolhida."><EscolherEquipamentos clienteId={e.cliente.id} nome="equipamentoIds" valor={equipamentoIds} aoMudar={setEquipamentoIds} jaEscolhidos={e.equipamentos} /></Secao>
       <Secao titulo="Dados gerais"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Texto className="sm:col-span-2 xl:col-span-4" rotulo="Descrição" nome="descricao" linhas={3} max={2000} valor={f.descricao} aoMudar={(descricao) => setF({ ...f, descricao })} />
         <Selecao rotulo="Grupo" nome="grupo" valor={f.grupo} opcoes={GRUPOS_SERVICO.map((g) => [g, ROTULO_GRUPO_SERVICO[g]] as const)} aoMudar={(grupo) => setF({ ...f, grupo })} /><Selecao rotulo="Natureza" nome="natureza" valor={f.natureza} opcoes={opcoes(ROTULO_NATUREZA)} aoMudar={(natureza) => setF({ ...f, natureza })} />

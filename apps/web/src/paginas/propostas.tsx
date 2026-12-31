@@ -13,6 +13,7 @@ import { buscarClientes } from '../ui/buscas.ts';
 import { BarraSalvar, BuscaOpcao, CampoDesconto, Dinheiro, Formulario, Linhas, Numero, type OpcaoBusca, Selecao, Texto } from '../ui/campos.tsx';
 import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
 import { CamposQuantidades, SeloProposta, textoQuantidades } from '../ui/dominio.tsx';
+import { EscolherEquipamentos, resumoEquipamentos } from '../ui/equipamentos.tsx';
 import { Filtros, Lista, ListaPaginada } from '../ui/lista.tsx';
 import { abrirTecnico, EditorTecnico, fecharTecnico, type FormTecnico, QuadroTecnico } from '../ui/modelo.tsx';
 
@@ -55,8 +56,8 @@ function Totais({ t, meses }: { t: Pick<PropostaCalculada, 'subtotalCentavos' | 
   );
 }
 
-type Item = { k: string; id: string | null; servicoId: string; descricao: string; quantidadeMilesimos: number | null; unitarioCentavos: number | null; desconto: Desconto | null; natureza: Natureza; municipioExecucao: string; previsto: Quantidades | null; diasPlanejados: number | null; /** null = o do serviço. */ escopo: FormTecnico | null; motivoEscopo: string };
-const novoItem = (): Item => ({ k: novoId(), id: null, servicoId: '', descricao: '', quantidadeMilesimos: 1000, unitarioCentavos: null, desconto: null, natureza: 'servico', municipioExecucao: '', previsto: null, diasPlanejados: null, escopo: null, motivoEscopo: '' });
+type Item = { k: string; id: string | null; servicoId: string; descricao: string; quantidadeMilesimos: number | null; unitarioCentavos: number | null; desconto: Desconto | null; natureza: Natureza; municipioExecucao: string; previsto: Quantidades | null; diasPlanejados: number | null; /** null = o do serviço. */ escopo: FormTecnico | null; motivoEscopo: string; equipamentoIds: string[] };
+const novoItem = (): Item => ({ k: novoId(), id: null, servicoId: '', descricao: '', quantidadeMilesimos: 1000, unitarioCentavos: null, desconto: null, natureza: 'servico', municipioExecucao: '', previsto: null, diasPlanejados: null, escopo: null, motivoEscopo: '', equipamentoIds: [] });
 /** O escopo do item: vem do serviço; ajustar vale só para esta proposta. */
 function EscopoDoItem({ i, s, m, n }: { i: Item; s: Servico; m: (p: Partial<Item>) => void; n: number }) {
   const tecnico = i.escopo ? fecharTecnico(i.escopo) : s.modelo;
@@ -80,7 +81,7 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
   const [cliente, setCliente] = useState<OpcaoBusca | null>(p ? p.cliente : (clienteInicial ?? null));
   const [f, setF] = useState({ contatoId: p?.contatoId ?? '', enderecoId: p?.enderecoId ?? '', tipo: (p?.tipo ?? 'SPOT') as TipoProposta, validade: p?.validade ?? '', mesInicial: p?.contrato?.mesInicial ?? somarMeses(mesDe(hojeSP()), 1), meses: (p?.contrato?.meses ?? 12) as number | null, observacao: p?.observacao ?? '', condicoes: p?.condicoes ?? '' });
   const [desconto, setDesconto] = useState<Desconto | null>(p?.desconto ?? null);
-  const [itens, setItens] = useState<Item[]>(() => p?.itens.map((i) => ({ k: i.id, id: i.id, servicoId: i.servico.id, descricao: i.descricao ?? '', quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: i.desconto, natureza: i.natureza, municipioExecucao: i.municipioExecucao ?? '', previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo && abrirTecnico(i.escopo), motivoEscopo: i.motivoEscopo ?? '' })) ?? [novoItem()]);
+  const [itens, setItens] = useState<Item[]>(() => p?.itens.map((i) => ({ k: i.id, id: i.id, servicoId: i.servico.id, descricao: i.descricao ?? '', quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: i.desconto, natureza: i.natureza, municipioExecucao: i.municipioExecucao ?? '', previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo && abrirTecnico(i.escopo), motivoEscopo: i.motivoEscopo ?? '', equipamentoIds: (i.equipamentos ?? []).map((e) => e.id) })) ?? [novoItem()]);
   const muda = (x: Partial<typeof f>) => setF((v) => ({ ...v, ...x }));
   const servicos = useApi('servicos.listar', { query: { ativo: true } });
   const dadosCliente = useApi('clientes.obter', { params: { id: cliente?.id ?? '' } }, { ativo: !!cliente });
@@ -102,7 +103,7 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
   return (
     <Formulario erros={p ? salvar.erros : criar.erros} aoEnviar={() => void enviar()}>
       <Secao titulo="Cliente e condições"><div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <BuscaOpcao className="md:col-span-2" rotulo="Cliente" obrigatorio nome="clienteId" valor={cliente} buscar={buscarClientes} aoMudar={(c) => { setCliente(c); muda({ contatoId: '', enderecoId: '' }); }} />
+        <BuscaOpcao className="md:col-span-2" rotulo="Cliente" obrigatorio nome="clienteId" valor={cliente} buscar={buscarClientes} aoMudar={(c) => { setCliente(c); muda({ contatoId: '', enderecoId: '' }); if (c?.id !== cliente?.id) setItens((l) => l.map((i) => ({ ...i, equipamentoIds: [] }))); }} />
         <Selecao rotulo="Contato" nome="contatoId" vazio="Nenhum" desligado={!cliente} valor={f.contatoId} opcoes={(dadosCliente.data?.contatos ?? []).map((c) => [c.id, c.nome] as const)} aoMudar={(contatoId) => muda({ contatoId })} />
         <Selecao rotulo="Local do serviço" nome="enderecoId" vazio="Nenhum" desligado={!cliente} valor={f.enderecoId} opcoes={(dadosCliente.data?.enderecos ?? []).map((e) => [e.id, `${e.rotulo ? `${e.rotulo}, ` : ''}${e.logradouro}, ${e.cidade}`] as const)} aoMudar={(enderecoId) => muda({ enderecoId })} />
         <Selecao rotulo="Tipo" nome="tipo" valor={f.tipo} opcoes={[['SPOT', 'Spot (serviço avulso)'], ['CONTRATO', 'Contrato mensal']]} aoMudar={(tipo) => muda({ tipo })} />
@@ -124,6 +125,10 @@ function Editor({ inicial: p, clienteInicial, aoDescartar }: { inicial?: Propost
               <div className="grid gap-3 pt-2 lg:grid-cols-2"><Texto className="lg:row-span-2" rotulo="Descrição para o cliente" linhas={4} nome={`itens.${n}.descricao`} max={1000} valor={i.descricao} aoMudar={(descricao) => m({ descricao })} />
                 <div className="grid grid-cols-2 gap-3"><Texto rotulo="Município de execução" nome={`itens.${n}.municipioExecucao`} max={120} valor={i.municipioExecucao} aoMudar={(municipioExecucao) => m({ municipioExecucao })} /><Selecao rotulo="Natureza" valor={i.natureza} opcoes={opcoes(ROTULO_NATUREZA)} aoMudar={(natureza) => m({ natureza })} /></div>
                 <div className="grid gap-3"><CamposQuantidades rotulo="Documentos previstos" nome={`itens.${n}.previsto`} valor={i.previsto ?? (s && previstoPelaQuantidade(s.modelo, i.quantidadeMilesimos ?? 1000)) ?? {}} aoMudar={(previsto) => m({ previsto })} />{i.previsto && s && textoQuantidades(i.previsto) !== textoQuantidades(previstoPelaQuantidade(s.modelo, i.quantidadeMilesimos ?? 1000)) && <p className="flex flex-wrap items-center gap-x-3 text-tinta2">Diferente do calculado pela quantidade. <Botao onClick={() => m({ previsto: null })}>Usar o calculado</Botao></p>}<Numero className="max-w-40" rotulo="Dias planejados" nome={`itens.${n}.diasPlanejados`} valor={i.diasPlanejados ?? s?.modelo.diasPlanejados ?? null} aoMudar={(diasPlanejados) => m({ diasPlanejados })} /></div></div></details>
+            {cliente && <details open={i.equipamentoIds.length > 0 || undefined}><summary className="inline-flex min-h-11 items-center font-semibold text-elo lg:min-h-8">Equipamentos do cliente{i.equipamentoIds.length > 0 && ` (${i.equipamentoIds.length})`}</summary>
+              <div className="grid gap-3 pt-2"><p className="text-tinta2">Quais equipamentos este serviço atende. Chegam escolhidos ao Planejamento e ao técnico, e a visita entra no histórico de cada um.</p>
+                <EscolherEquipamentos key={cliente.id} clienteId={cliente.id} nome={`itens.${n}.equipamentoIds`} valor={i.equipamentoIds} aoMudar={(equipamentoIds) => m({ equipamentoIds })} jaEscolhidos={p?.cliente.id === cliente.id ? p.itens.flatMap((x) => (x.id === i.id ? (x.equipamentos ?? []) : [])) : []} />
+                {i.equipamentoIds.length > 0 && i.quantidadeMilesimos !== i.equipamentoIds.length * 1000 && <p className="flex flex-wrap items-center gap-x-3 text-tinta2">A quantidade cotada é {formatarQuantidade(i.quantidadeMilesimos ?? 0)}. <Botao onClick={() => m({ quantidadeMilesimos: i.equipamentoIds.length * 1000 })}>Usar {i.equipamentoIds.length}</Botao></p>}</div></details>}
             {s && <EscopoDoItem i={i} s={s} m={m} n={n} />}
           </div>); }}</Linhas>
         <div className="mt-5 grid items-end gap-5 border-t border-linha pt-5 md:grid-cols-2"><div className="max-w-xs self-start"><CampoDesconto rotulo="Desconto na proposta inteira" nome="desconto.valor" valor={desconto} aoMudar={setDesconto} />{conta.erro && <p role="alert" className="mt-2 font-semibold text-vermelho">{conta.erro}. Reduza o desconto para salvar.</p>}</div>
@@ -161,7 +166,7 @@ function Conteudo({ p }: { p: Proposta }) {
 const Itens = ({ p }: { p: Proposta }) => (
   <ul>{p.itens.map((i) => { const docs = i.escopoPronto?.previsto ?? i.previsto, dias = i.escopoPronto?.diasPlanejados ?? i.diasPlanejados; return (
     <li key={i.id} className="grid gap-x-6 gap-y-1 border-t border-linha py-3 first:border-0 first:pt-0 sm:grid-cols-[1fr_auto]">
-      <div><p className="font-semibold">{i.servico.nome}</p>{i.descricao && <p className="max-w-prose whitespace-pre-line">{i.descricao}</p>}<p className="text-tinta2">{[i.municipioExecucao, docs && somaDocumentos(docs) != null && textoQuantidades(docs), dias != null && plural(dias, 'dia', 'dias')].filter(Boolean).join('. ')}</p></div>
+      <div><p className="font-semibold">{i.servico.nome}</p>{i.descricao && <p className="max-w-prose whitespace-pre-line">{i.descricao}</p>}<p className="text-tinta2">{[i.municipioExecucao, docs && somaDocumentos(docs) != null && textoQuantidades(docs), dias != null && plural(dias, 'dia', 'dias')].filter(Boolean).join('. ')}</p>{!!i.equipamentos?.length && <p className="text-tinta2">Equipamentos: {resumoEquipamentos(i.equipamentos)}</p>}</div>
       <div className="sm:text-right"><p className="text-tinta2">{formatarQuantidade(i.quantidadeMilesimos)} × {formatarReais(i.unitarioCentavos)}{i.descontoItemCentavos > 0 && `, menos ${formatarReais(i.descontoItemCentavos)}`}</p><p className="font-semibold">{formatarReais(i.subtotalCentavos - i.descontoItemCentavos)}</p></div>
       {i.escopoPronto && !p.os && <details className="sm:col-span-2"><summary className="inline-flex min-h-11 items-center font-semibold text-elo lg:min-h-8">Ver o escopo que será criado{i.escopo && ' (ajustado nesta proposta)'}</summary><div className="grid gap-4 pt-2">{i.motivoEscopo && <Recado tom="amarelo" titulo="Motivo do que foi tirado do escopo">{i.motivoEscopo}</Recado>}<QuadroTecnico m={i.escopoPronto} /></div></details>}
     </li>); })}</ul>

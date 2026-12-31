@@ -19,8 +19,8 @@ function esperado(perfil: Perfil, r: Rota): boolean {
 
 describe('matriz de permissões, gerada do contrato', () => {
   const protegidas = nomes.filter((n) => rotas[n].permissao !== 'publica' && n !== 'auth.sair');
-  it('o contrato tem 155 rotas e só duas são públicas', () => {
-    expect(nomes).toHaveLength(155);
+  it('o contrato tem 156 rotas e só duas são públicas', () => {
+    expect(nomes).toHaveLength(156);
     expect(nomes.filter((n) => rotas[n].permissao === 'publica')).toEqual(['saude', 'auth.entrar']);
   });
   it.each(protegidas)('%s', async (nome) => {

@@ -7,6 +7,7 @@ import * as t from '../db/schema.ts';
 import { naoEncontrado } from '../http/erros.ts';
 import type { Contexto } from '../http/registrar.ts';
 import { agrupar, canonico, contem, type Corte, dataEntre, emIds, escaparLike, exigirVersao, iso, notificar, ordem, paginar, type Quem, regra, tem, totalLinhas, transicaoInvalida } from './comum.ts';
+import { lerEquipamentos, naOrdem } from './equipamentos.ts';
 
 export const E = t.escopos;
 export const C = t.escoposCalculados;
@@ -136,9 +137,10 @@ export async function lerEscopo(tx: Db, q: Quem, id: string): Promise<Escopo> {
     avisar(c.executado != null && registrados < c.executado, 'documentos_menos_que_executado', 'Há menos documentos registrados que o executado.');
   }
   const { previsto: _p, executado: _e, liberado: _l, ...comum } = lista!;
+  const equipamentos = naOrdem(await lerEquipamentos(tx, e.equipamentoIds), e.equipamentoIds);
   return {
     ...comum, ...modeloDe(e), previsto: previstoDe(e), executado: e.conclusaoAdministrativa ? { relatorio: 0, certificado: 0, laudo: 0, art: 0 } : await executadoPorTipo(tx, id), liberado: { relatorio: liberado('relatorio'), certificado: liberado('certificado'), laudo: liberado('laudo'), art: liberado('art') },
-    previstoTotal: c.previsto, executadoTotal: c.executado, liberadoTotal: c.liberado, proposta: proposta ?? null, descricao: e.descricao, natureza: e.natureza, municipioExecucao: e.municipioExecucao, exigeArt: e.exigeArt,
+    previstoTotal: c.previsto, executadoTotal: c.executado, liberadoTotal: c.liberado, proposta: proposta ?? null, descricao: e.descricao, natureza: e.natureza, municipioExecucao: e.municipioExecucao, exigeArt: e.exigeArt, equipamentos,
     observacao: e.observacao, observacaoPlanejamento: e.observacaoPlanejamento, motivoAvulso: e.motivoAvulso, devolucaoSuporte: e.devolucaoSuporte, ...(tem(q, 'notas:ler') && { situacaoFaturamento: c.situacaoFaturamento }),
     cancelamento: e.canceladoEm ? { em: iso(e.canceladoEm), motivo: e.canceladoMotivo!, autor: autorCancelamento?.nome ?? 'Sistema' } : null, conclusaoAdministrativa: e.conclusaoAdministrativa, avisos,
   };
@@ -172,7 +174,7 @@ const FORMATO: Partial<Record<string, (v: never) => string | null>> = {
 const ROTULO_CAMPO: Record<string, string> = {
   descricao: 'Descrição', observacao: 'Observação', municipioExecucao: 'Município de execução', natureza: 'Natureza', grupo: 'Grupo', exigeCampo: 'Exige campo', exigeArt: 'Exige ART', dataEnvioEscopo: 'Envio do escopo', diasPlanejados: 'Dias planejados',
   previstoRelatorio: 'Relatórios previstos', previstoCertificado: 'Certificados previstos', previstoLaudo: 'Laudos previstos', previstoArt: 'ART prevista', atividades: 'Atividades', materiais: 'Materiais', ferramentas: 'Ferramentas', epis: 'EPIs',
-  instrumentos: 'Instrumentos', profissionais: 'Profissionais', valorCentavos: 'Valor', material: 'Situação do material', osPapel: 'OS de papel', observacaoPlanejamento: 'Observação do Planejamento', dataLiberacao: 'Liberação técnica',
+  instrumentos: 'Instrumentos', profissionais: 'Profissionais', equipamentos: 'Equipamentos', valorCentavos: 'Valor', material: 'Situação do material', osPapel: 'OS de papel', observacaoPlanejamento: 'Observação do Planejamento', dataLiberacao: 'Liberação técnica',
   conclusaoAdministrativa: 'Conclusão administrativa', envioControladoria: 'Envio à Controladoria', devolucaoSuporte: 'Devolução ao Suporte', cancelado: 'Cancelado', faturamentoEncerrado: 'Faturamento encerrado',
 };
 /** Campos de valor no histórico: só para quem lê valor. */

@@ -11,10 +11,11 @@ import { D } from '../nucleo/documentos.ts';
 import {
   alteracoes, cancelarEscopos, colunasPrevisto, contarEscopos, copiarModelo, E, exigirAtivo, gravarEscopo, historiar, historicoEscopo, lerEscopo, lerLinhaEscopo, listarEscopos, proximoCodigo, semDocumentoPrevisto, previstoDe, sincronizarChecklists, travarEscopo,
 } from '../nucleo/escopos.ts';
+import { conferirEquipamentos, lerEquipamentos, naOrdem } from '../nucleo/equipamentos.ts';
 import { alocadosDe, lerFaturamento } from '../nucleo/notas.ts';
 import { lerOs, linhaTempo, listarOs, O } from '../nucleo/os.ts';
 import { conferirContatoEndereco } from '../nucleo/propostas.ts';
-import { faturamento } from '@rrvm/shared';
+import { faturamento, nomeEquipamento } from '@rrvm/shared';
 
 export const escopos = {
   'os.listar': ({ db, query }) => listarOs(db, query, query),
@@ -65,12 +66,16 @@ export const escopos = {
   'escopos.obter': (c) => lerEscopo(c.db, c, c.params.id),
   'escopos.historico': (c) => historicoEscopo(c.db, c, c.params.id),
   'escopos.atualizar': (c) => transacao(c.db, async (tx) => {
-    const { versao, motivo, previsto, ...d } = c.corpo;
+    const { versao, motivo, previsto, equipamentoIds, ...d } = c.corpo;
     const e = await travarEscopo(tx, c, c.params.id, versao);
     exigirAtivo(e);
     if (d.exigeCampo && e.conclusaoAdministrativa) throw regra('Este escopo teve conclusão administrativa. Desfaça a liberação antes de exigir campo.', 'exigeCampo');
-    const dados = { ...d, ...(previsto && colunasPrevisto(previsto)) };
-    const mudou = alteracoes(e, dados);
+    const clienteId = async () => (await tx.select({ id: O.clienteId }).from(O).where(eq(O.id, e.osId)))[0]!.id;
+    const escolhidos = equipamentoIds && (await conferirEquipamentos(tx, await clienteId(), equipamentoIds, e.equipamentoIds, 'equipamentoIds'));
+    const dados = { ...d, ...(previsto && colunasPrevisto(previsto)), ...(escolhidos && { equipamentoIds: escolhidos }) };
+    const nomes = await lerEquipamentos(tx, [...e.equipamentoIds, ...(escolhidos ?? [])]);
+    const comTexto = (ids: string[]) => naOrdem(nomes, ids).map((x) => ({ id: x.id, texto: nomeEquipamento(x) }));
+    const mudou = alteracoes({ ...e, equipamentos: comTexto(e.equipamentoIds) }, { ...dados, ...(escolhidos && { equipamentos: comTexto(escolhidos) }) });
     if (mudou.length) {
       await gravarEscopo(tx, e, dados);
       await historiar(tx, c, e.id, mudou, motivo);
