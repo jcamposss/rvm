@@ -1,11 +1,11 @@
-import { type AcaoProposta, codigoEscopo, formatarData, hojeSP, MAQUINA_PROPOSTA, ROTULO_ESTADO_PROPOSTA, ROTULO_TIPO_PROPOSTA, somarMeses, transitar } from '@rrvm/shared';
+import { type AcaoProposta, codigoEscopo, formatarData, hojeSP, MAQUINA_PROPOSTA, retiradasDoEscopo, ROTULO_ESTADO_PROPOSTA, ROTULO_TIPO_PROPOSTA, somarMeses, textoRetiradas, transitar } from '@rrvm/shared';
 import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../db/cliente.ts';
 import * as t from '../db/schema.ts';
 import { naoEncontrado } from '../http/erros.ts';
 import type { Manipuladores } from '../http/registrar.ts';
 import { auditar, duplicado, emIds, exigirConfirmacoes, exigirVersao, iso, mudancas, notificar, reaisCsv, regra, responderCsv, transacao, transicaoInvalida, TUDO } from '../nucleo/comum.ts';
-import { cancelarEscopos, colunasPrevisto, copiarModelo } from '../nucleo/escopos.ts';
+import { cancelarEscopos, copiarModelo, historiar } from '../nucleo/escopos.ts';
 import { estaVencida, lerProposta, listarPropostas, prepararProposta } from '../nucleo/propostas.ts';
 
 const P = t.propostas;
@@ -79,17 +79,29 @@ export const propostas = {
     const estado = mover(p, 'aprovar');
     const conf = exigirConfirmacoes(c.corpo, estaVencida(p) ? [{ codigo: 'proposta_vencida', mensagem: `A proposta venceu em ${formatarData(p.validade)}.`, exigeMotivo: false, itens: [{ id: p.id, texto: `Proposta ${p.numero}` }] }] : []);
     const itens = await tx.select({ i: t.propostaItens, s: t.servicos }).from(t.propostaItens).innerJoin(t.servicos, eq(t.servicos.id, t.propostaItens.servicoId)).where(eq(t.propostaItens.propostaId, p.id)).orderBy(asc(t.propostaItens.ordem));
+    // O serviço pode ter ganhado EPI ou atividade obrigatória depois que a proposta foi montada.
+    for (const { i, s } of itens) {
+      const r = retiradasDoEscopo(s.modelo, i.escopo);
+      if ((r.epis.length || r.atividades.length) && !i.motivoEscopo) throw regra(`O serviço ${s.nome} mudou e o escopo desta proposta não tem ${textoRetiradas(r)}. Abra uma nova revisão para ajustar.`, 'itens');
+    }
     const hoje = hojeSP();
     const numero = await numerar(tx, 'proximoNumeroOs');
     const [os] = await tx.insert(t.ordensServico).values({ numero, codigoBase: String(p.numero), clienteId: p.clienteId, propostaId: p.id, contatoId: p.contatoId, enderecoId: p.enderecoId, tipo: p.tipo }).returning({ id: t.ordensServico.id });
     const meses = p.contratoMesInicial ? Array.from({ length: p.contratoMeses! }, (_, m) => somarMeses(p.contratoMesInicial!, m)) : [null];
     const novos = itens.flatMap(({ i, s }, indice) => meses.map((mes): typeof t.escopos.$inferInsert => ({
-      ...copiarModelo(s), osId: os!.id, propostaItemId: i.id, codigo: codigoEscopo(p.numero, indice, mes), ano: Number((mes ?? hoje).slice(0, 4)), indice, natureza: i.natureza, descricao: i.descricao, municipioExecucao: i.municipioExecucao, mesReferencia: mes,
-      dataEnvioEscopo: hoje, diasPlanejados: i.diasPlanejados ?? s.modelo.diasPlanejados, ...colunasPrevisto(i.previsto ?? s.modelo.previsto), valorCentavos: i.liquidoCentavos,
+      ...copiarModelo(s, i), osId: os!.id, propostaItemId: i.id, codigo: codigoEscopo(p.numero, indice, mes), ano: Number((mes ?? hoje).slice(0, 4)), indice, natureza: i.natureza, descricao: i.descricao, municipioExecucao: i.municipioExecucao, mesReferencia: mes,
+      dataEnvioEscopo: hoje, valorCentavos: i.liquidoCentavos,
     })));
     const repetido = await tx.select({ codigo: t.escopos.codigo }).from(t.escopos).where(and(inArray(t.escopos.codigo, [...new Set(novos.map((n) => n.codigo))]), inArray(t.escopos.ano, [...new Set(novos.map((n) => n.ano))]))).limit(1);
     if (repetido.length) throw duplicado(`Já existe um escopo ${repetido[0]!.codigo}, provavelmente importado. Ajuste o próximo número de proposta na configuração.`);
-    for (let k = 0; k < novos.length; k += 500) await tx.insert(t.escopos).values(novos.slice(k, k + 500));
+    for (let k = 0; k < novos.length; k += 500) {
+      const criados = await tx.insert(t.escopos).values(novos.slice(k, k + 500)).returning({ id: t.escopos.id, itemId: t.escopos.propostaItemId });
+      // O que o comercial tirou do serviço fica no histórico de cada escopo, com o motivo, à vista do Planejamento.
+      for (const { i, s } of itens) {
+        const r = retiradasDoEscopo(s.modelo, i.escopo);
+        if (r.epis.length || r.atividades.length) for (const e of criados.filter((x) => x.itemId === i.id)) await historiar(tx, c, e.id, [{ campo: 'escopoServico', rotulo: 'Retirado do escopo padrão na proposta', antes: textoRetiradas(r), depois: null }], i.motivoEscopo);
+      }
+    }
     await tx.update(P).set({ estado, decididaEm: new Date(), versao: p.versao + 1 }).where(eq(P.id, p.id));
     await auditar(tx, c, { acao: 'transicao', entidade: 'proposta', entidadeId: p.id, resumo: `Aprovou a proposta ${p.numero}`, motivo: conf.motivo, antes: { estado: p.estado }, depois: { estado, confirmacoes: conf.confirmacoes } },
       { acao: 'criar', entidade: 'os', entidadeId: os!.id, resumo: `Criou a OS com ${novos.length} escopo(s) pela aprovação da proposta ${p.numero}`, depois: { numero, escopos: novos.map((n) => n.codigo) } });

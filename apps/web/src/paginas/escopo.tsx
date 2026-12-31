@@ -7,13 +7,13 @@ import { useAcao, useApi } from '../nucleo/consulta.ts';
 import { useFiltros } from '../nucleo/filtros.ts';
 import { DICA_STATUS, TOM_FATURAMENTO, TOM_MATERIAL } from '../nucleo/rotulos.ts';
 import { usePode } from '../nucleo/sessao.tsx';
-import { formatarMes, formatarQuantidade, opcoes, plural } from '../nucleo/util.ts';
+import { formatarMes, opcoes, plural } from '../nucleo/util.ts';
 import { Abas, Botao, BotaoLink, Cabecalho, Consulta, Dados, Elo, ListaAvisos, Pagina, Recado, Secao, Selo, Vazio } from '../ui/basicos.tsx';
 import { BarraSalvar, Dinheiro, Formulario, GrupoMarcar, ListaTextos, Marcar, Selecao, Texto } from '../ui/campos.tsx';
 import { Dialogo, useDialogos } from '../ui/dialogos.tsx';
 import { DocumentosDoEscopo } from '../ui/documentos.tsx';
 import { CartaoAtendimento, LinhaEscopo, QuadroQuantidades, SeloStatus, SeloSuporte } from '../ui/dominio.tsx';
-import { abrirModelo, EditorModelo, fecharModelo } from '../ui/modelo.tsx';
+import { abrirModelo, EditorModelo, fecharModelo, QuadroTecnico } from '../ui/modelo.tsx';
 
 type Aba = 'resumo' | 'planejamento' | 'documentos' | 'historico';
 export function VerEscopo() {
@@ -67,13 +67,12 @@ function Tela({ e }: { e: Escopo }) {
 }
 function Resumo({ e, abrirValor }: { e: Escopo; abrirValor: () => void }) {
   const pode = usePode();
-  const bloco = (t: string, l: string[]) => <div><h3 className="mb-1">{t}</h3>{l.length ? <ul className="list-disc pl-5">{l.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="text-tinta2">Nada informado</p>}</div>;
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <div className="grid content-start gap-6">
         <Secao titulo="O que fazer">
           {e.descricao && <p className="mb-4 max-w-prose whitespace-pre-line">{e.descricao}</p>}
-          <div className="grid gap-5 sm:grid-cols-2">{bloco('Atividades', e.atividades.map((a) => a.texto + (a.obrigatoria ? '' : ' (opcional)')))}{bloco('Materiais', e.materiais.map((m) => `${formatarQuantidade(m.quantidadeMilesimos)} ${m.unidade} de ${m.descricao}`))}{bloco('Ferramentas', e.ferramentas)}{bloco('EPIs', e.epis)}{bloco('Instrumentos', e.instrumentos)}{bloco('Equipe necessária', e.profissionais.map((p) => `${p.quantidade} ${p.funcao}`))}</div>
+          <QuadroTecnico m={e} />
         </Secao>
         {e.observacao && <Secao titulo="Observação"><p className="whitespace-pre-line">{e.observacao}</p></Secao>}
       </div>

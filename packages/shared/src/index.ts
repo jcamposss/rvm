@@ -11,6 +11,7 @@ export * from './agenda.ts';
 export * from './csv.ts';
 export * from './indicadores.ts';
 export * from './campo.ts';
+export * from './escopo.ts';
 export * from './entradas.ts';
 export type * from './respostas.ts';
 export { STATUS_ERRO } from './respostas.ts';

@@ -1,4 +1,4 @@
-import { type Aviso, calcularProposta, type Data, type Desconto, hojeSP, numeroOs, type Proposta, type PropostaCalculada, type PropostaLista } from '@rrvm/shared';
+import { type Aviso, calcularProposta, type Data, type Desconto, escopoDoItem, hojeSP, numeroOs, type Proposta, type PropostaCalculada, type PropostaLista, retiradasDoEscopo, textoRetiradas } from '@rrvm/shared';
 import { and, asc, desc, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../db/cliente.ts';
 import * as t from '../db/schema.ts';
@@ -28,14 +28,14 @@ export async function lerProposta(tx: Db, id: string): Promise<Proposta> {
     .innerJoin(t.clientes, eq(t.clientes.id, P.clienteId)).innerJoin(t.usuarios, eq(t.usuarios.id, P.autorId)).leftJoin(t.ordensServico, eq(t.ordensServico.propostaId, P.id)).where(eq(P.id, id));
   if (!l) throw naoEncontrado();
   const { p } = l;
-  const itens = await tx.select({ i: t.propostaItens, servico: { id: t.servicos.id, nome: t.servicos.nome } }).from(t.propostaItens).innerJoin(t.servicos, eq(t.servicos.id, t.propostaItens.servicoId)).where(eq(t.propostaItens.propostaId, id)).orderBy(asc(t.propostaItens.ordem));
+  const itens = await tx.select({ i: t.propostaItens, servico: { id: t.servicos.id, nome: t.servicos.nome }, modelo: t.servicos.modelo }).from(t.propostaItens).innerJoin(t.servicos, eq(t.servicos.id, t.propostaItens.servicoId)).where(eq(t.propostaItens.propostaId, id)).orderBy(asc(t.propostaItens.ordem));
   const revisoes = await tx.select({ revisao: t.propostaRevisoes.revisao, criadaEm: t.propostaRevisoes.criadaEm, estado: t.propostaRevisoes.estado, totalCentavos: t.propostaRevisoes.totalCentavos }).from(t.propostaRevisoes).where(eq(t.propostaRevisoes.propostaId, id)).orderBy(desc(t.propostaRevisoes.revisao));
   const vencida = estaVencida(p);
   const avisos: Aviso[] = vencida ? [{ codigo: 'proposta_vencida', mensagem: 'A validade desta proposta já passou.' }] : [];
   return {
     ...cabecalho(p, l.cliente), contatoId: p.contatoId, enderecoId: p.enderecoId, contrato: p.contratoMesInicial ? { mesInicial: p.contratoMesInicial, meses: p.contratoMeses! } : null, desconto: desconto(p),
-    itens: itens.map(({ i, servico }) => ({
-      id: i.id, servico, descricao: i.descricao, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: desconto(i), natureza: i.natureza, municipioExecucao: i.municipioExecucao, previsto: i.previsto, diasPlanejados: i.diasPlanejados,
+    itens: itens.map(({ i, servico, modelo }) => ({
+      id: i.id, servico, descricao: i.descricao, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: desconto(i), natureza: i.natureza, municipioExecucao: i.municipioExecucao, previsto: i.previsto, diasPlanejados: i.diasPlanejados, escopo: i.escopo, motivoEscopo: i.motivoEscopo, escopoPronto: escopoDoItem(modelo, i),
       subtotalCentavos: i.subtotalCentavos, descontoItemCentavos: i.descontoItemCentavos, descontoRateadoCentavos: i.descontoRateadoCentavos, liquidoCentavos: i.liquidoCentavos,
     })),
     subtotalCentavos: p.subtotalCentavos, descontoCentavos: p.descontoCentavos, totalMensalCentavos: p.totalMensalCentavos, totalCentavos: p.totalCentavos, observacao: p.observacao, condicoes: p.condicoes, motivo: p.motivo,
@@ -57,7 +57,7 @@ export async function prepararProposta(tx: Db, c: Corpo, atual?: { id: string; c
   if (!cliente.ativo && atual?.clienteId !== c.clienteId) throw regra('Este cliente está inativo.', 'clienteId');
   await conferirContatoEndereco(tx, c.clienteId, c);
   const ids = [...new Set(c.itens.map((i) => i.servicoId))];
-  const servicos = ids.length ? await tx.select({ id: t.servicos.id, ativo: t.servicos.ativo }).from(t.servicos).where(inArray(t.servicos.id, ids)) : [];
+  const servicos = ids.length ? await tx.select({ id: t.servicos.id, ativo: t.servicos.ativo, modelo: t.servicos.modelo }).from(t.servicos).where(inArray(t.servicos.id, ids)) : [];
   const anteriores = atual ? await tx.select({ id: t.propostaItens.id, servicoId: t.propostaItens.servicoId }).from(t.propostaItens).where(eq(t.propostaItens.propostaId, atual.id)) : [];
   const meus = new Set(anteriores.map((a) => a.id));
   const vistos = new Set<string>();
@@ -67,6 +67,9 @@ export async function prepararProposta(tx: Db, c: Corpo, atual?: { id: string; c
     if (!s.ativo && !anteriores.some((a) => a.servicoId === s.id)) throw regra('Este serviço está inativo.', `itens.${i}.servicoId`);
     if (item.id && (!meus.has(item.id) || vistos.has(item.id))) throw regra('Este item não é da proposta.', `itens.${i}.id`);
     if (item.id) vistos.add(item.id);
+    const r = retiradasDoEscopo(s.modelo, item.escopo);
+    if (!r.epis.length && !r.atividades.length) item.motivoEscopo = null;
+    else if ((item.motivoEscopo?.length ?? 0) < 5) throw regra(`Explique por que tirou do escopo: ${textoRetiradas(r)}.`, `itens.${i}.motivoEscopo`);
   }
   const k = calcular(c);
   return {

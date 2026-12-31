@@ -6,7 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   type ConteudoRetrato, type Data, type Desconto, type Mes, type Perfil, type Proposta, type Quantidades, type RegistroCampo, type Teste,
-  calcularProposta, codigoEscopo, dataSP, definicaoIndicador, diasEntre, hojeSP, mesDe, numeroOs, periodoDoMes, registroVazio, ROTULO_PERFIL, somaDocumentos, somarDias, somarMeses,
+  calcularProposta, codigoEscopo, dataSP, definicaoIndicador, diasEntre, hojeSP, mesDe, numeroOs, periodoDoMes, registroVazio, ROTULO_PERFIL, somaDocumentos, somarDias, somarMeses, tecnicoPelaQuantidade,
 } from '@rrvm/shared';
 import { eq, getTableName, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
@@ -159,7 +159,7 @@ export async function semear(db: Db, opcoes: { hoje?: Data; /** null = não grav
     const escopos = meses.flatMap((mes) => p.linhasItem.map((item, indice): Esc => {
       const s = servicos[p.itens[indice]!.servico]!;
       const previsto = item.previsto!;
-      const { diasPlanejados: _d, previsto: _p, ...modelo } = s.modelo;
+      const modelo = tecnicoPelaQuantidade(s.modelo, item.quantidadeMilesimos);
       const linha = comId(t.escopos, {
         osId: os.id, propostaItemId: item.id, codigo: codigoEscopo(p.linha.numero, indice, mes), ano: Number((mes ?? data).slice(0, 4)), indice, servicoId: s.id, grupo: s.grupo, natureza: 'servico', exigeCampo: s.exigeCampo,
         exigeArt: s.nomeMapa === 'Insp. CALDEIRA', descricao: item.descricao, municipioExecucao: item.municipioExecucao, mesReferencia: mes, dataEnvioEscopo: data, diasPlanejados: item.diasPlanejados,
@@ -497,7 +497,7 @@ export async function semear(db: Db, opcoes: { hoje?: Data; /** null = não grav
       id: l.id, numero: l.numero, revisao: 1, cliente: { id: revisada.cliente.id, nome: revisada.cliente.razaoSocial }, tipo: 'SPOT', estado: 'enviada', vencida: false, validade: d(18), criadoEm: l.criadoEm!.toISOString(), enviadaEm: d(-10), decididaEm: null,
       contatoId: l.contatoId ?? null, enderecoId: l.enderecoId ?? null, contrato: null, desconto: null, observacao: null, condicoes: l.condicoes ?? null, motivo: null, os: null, revisoes: [], autor: 'Comercial Demonstração', avisos: [], versao: 2,
       subtotalCentavos: l.subtotalCentavos!, descontoCentavos: 0, totalMensalCentavos: l.subtotalCentavos!, totalCentavos: l.subtotalCentavos!,
-      itens: revisada.linhasItem.map((i) => ({ id: i.id, servico: { id: i.servicoId, nome: 'Manut.' }, descricao: i.descricao ?? null, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: null, natureza: 'servico', municipioExecucao: i.municipioExecucao ?? null, previsto: i.previsto ?? null, diasPlanejados: i.diasPlanejados ?? null, subtotalCentavos: i.subtotalCentavos, descontoItemCentavos: 0, descontoRateadoCentavos: 0, liquidoCentavos: i.subtotalCentavos })),
+      itens: revisada.linhasItem.map((i) => ({ id: i.id, servico: { id: i.servicoId, nome: 'Manut.' }, descricao: i.descricao ?? null, quantidadeMilesimos: i.quantidadeMilesimos, unitarioCentavos: i.unitarioCentavos, desconto: null, natureza: 'servico', municipioExecucao: i.municipioExecucao ?? null, previsto: i.previsto ?? null, diasPlanejados: i.diasPlanejados ?? null, escopo: null, motivoEscopo: null, subtotalCentavos: i.subtotalCentavos, descontoItemCentavos: 0, descontoRateadoCentavos: 0, liquidoCentavos: i.subtotalCentavos })),
     };
     comId(t.propostaRevisoes, { propostaId: l.id, revisao: 1, estado: 'enviada', totalCentavos: anterior.totalCentavos, conteudo: anterior, autorId: usuario.comercial, criadaEm: instante(d(-4)) });
   }

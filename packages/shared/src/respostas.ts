@@ -65,10 +65,13 @@ export type ClienteLista = { id: Id; razaoSocial: string; nomeFantasia: string |
 export type Cliente = { id: Id; razaoSocial: string; nomeFantasia: string | null; cpfCnpj: string | null; observacao: string | null; enderecos: Endereco[]; contatos: Contato[]; ativo: boolean; /** Pode ser excluído (sem proposta, OS ou nota). */ excluivel: boolean; criadoEm: Instante; versao: number };
 export type DadosNr13 = { tipo: e.TipoNr13; categoria: string | null; pmta: string | null; ano: number | null; fluidoClasse: string | null; proximaInspecaoExterna: Data | null; proximaInspecaoInterna: Data | null };
 export type Equipamento = { id: Id; clienteId: Id; nome: string; serie: string | null; marca: string | null; modelo: string | null; patrimonio: string | null; acessorios: string | null; nr13: DadosNr13 | null; ativo: boolean; avisos: Aviso[]; versao: number };
-export type ModeloEscopo = {
-  atividades: { texto: string; obrigatoria: boolean }[]; materiais: { descricao: string; quantidadeMilesimos: number; unidade: string }[];
+/** O que se faz e com o quê. porUnidade só existe no serviço e no item da proposta: no escopo a conta já foi feita. */
+export type ModeloTecnico = {
+  atividades: { texto: string; obrigatoria: boolean }[]; materiais: { descricao: string; quantidadeMilesimos: number; unidade: string; porUnidade?: boolean }[];
   ferramentas: string[]; epis: string[]; instrumentos: string[]; profissionais: { funcao: string; quantidade: number }[];
-  diasPlanejados: number | null; previsto: Quantidades;
+};
+export type ModeloEscopo = ModeloTecnico & {
+  diasPlanejados: number | null; previsto: Quantidades; /** Documentos multiplicados pela quantidade cotada. */ previstoPorUnidade?: (keyof Quantidades)[];
 };
 export type Servico = { id: Id; nome: string; grupo: e.GrupoServico; natureza: e.Natureza; exigeCampo: boolean; exigeArt: boolean; /** precos:ler */ precoPadraoCentavos?: number | null; modelo: ModeloEscopo; ativo: boolean; versao: number };
 export type Profissional = { id: Id; nome: string; funcao: string | null; registro: string | null; temAcesso: boolean; ativo: boolean; versao: number };
@@ -79,6 +82,8 @@ export type PropostaLista = { id: Id; numero: number; revisao: number; cliente: 
 export type ItemProposta = ItemCalculado & {
   id: Id; servico: Ref; descricao: string | null; quantidadeMilesimos: number; unitarioCentavos: number; desconto: Desconto | null; natureza: e.Natureza;
   municipioExecucao: string | null; previsto: Quantidades | null; diasPlanejados: number | null;
+  /** null = o do serviço, sem ajuste. */ escopo: ModeloTecnico | null; motivoEscopo: string | null;
+  /** O que a aprovação cria (ou criaria hoje). Ausente em revisões guardadas antes deste campo existir. */ escopoPronto?: Omit<ModeloEscopo, 'previstoPorUnidade'>;
 };
 export type Proposta = Omit<PropostaLista, 'qtdItens' | 'totalCentavos'> & Omit<PropostaCalculada, 'itens'> & {
   contatoId: Id | null; enderecoId: Id | null; contrato: { mesInicial: Mes; meses: number } | null; desconto: Desconto | null; itens: ItemProposta[];

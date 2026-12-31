@@ -27,6 +27,7 @@ Base: `00-briefing.md` (vence em conflito), texto do cliente, PDF de OS, PDF de 
 - **c)** Cadastro com nome igual, ignorando acento e maiúsculas, avisa antes de salvar. **d)** Cliente com proposta não é excluído, só inativado; inativo não aparece em proposta nova.
 #### RF-102 Catálogo de serviços e modelo de escopo
 - **a)** Serviço tem nome, grupo (Elétrica, Inspeção, Instrumentação, Outros), "exige campo" (sim/não) e preço padrão opcional. **b)** O modelo guarda atividades, materiais, ferramentas, EPIs, instrumentos, profissionais, duração em dias e previsto por tipo de documento. **c)** Alterar o modelo não altera escopos já criados.
+- **d)** Documentos e materiais podem ser marcados para multiplicar pela quantidade cotada; fração arredonda para cima. **e)** Um serviço pode ser duplicado para criar outro mais específico.
 #### RF-103 Proposta com itens e desconto
 - **a)** Mostra sempre subtotal, desconto e total: 1 × R$ 149,00 com 5% exibe 149,00 / 7,45 / 141,55. **b)** Desconto em % ou valor, por item ou na proposta; total negativo é bloqueado.
 - **c)** Cálculo em centavos inteiros; o desconto da proposta é rateado entre itens e a soma dos itens é igual ao total, sem sobra. **d)** Número sequencial único, sem repetição em criação simultânea. **e)** Tipo SPOT ou CONTRATO; CONTRATO exige mês inicial e quantidade de meses.
@@ -34,7 +35,8 @@ Base: `00-briefing.md` (vence em conflito), texto do cliente, PDF de OS, PDF de 
 - **a)** Só transições da seção 3.1 são aceitas; outra devolve erro 409 sem alterar nada. **b)** Enviar exige cliente, 1 item ou mais e validade. "Enviar" registra a data; não dispara e-mail (fora da v1). **c)** Recusar exige motivo. **d)** Proposta enviada não é editada: "Nova revisão" guarda a anterior e volta a rascunho.
 #### RF-105 Aprovação gera OS e escopos
 - **a)** Aprovar proposta de 3 itens cria 1 OS geral e os escopos `NNNNNA`, `NNNNNB`, `NNNNNC`, em uma única transação. **b)** Aprovar duas vezes (duplo clique) não cria segunda OS.
-- **c)** Cada escopo nasce com cópia do modelo, valor líquido do item e `dataEnvioEscopo` = data da aprovação. **d)** Depois de Z vem AA. Contrato segue a borda B5.
+- **c)** Cada escopo nasce com cópia do modelo já calculada pela quantidade cotada, ou com o escopo ajustado no item da proposta, valor líquido do item e `dataEnvioEscopo` = data da aprovação. **d)** Depois de Z vem AA. Contrato segue a borda B5.
+- **e)** O Comercial ajusta o escopo no item, só para aquela proposta. Tirar EPI ou atividade obrigatória do serviço (ou torná-la opcional) exige motivo, que vai para o histórico do escopo. **f)** Se o serviço ganhar EPI ou atividade obrigatória depois do ajuste, e não houver motivo, a aprovação pede nova revisão.
 #### RF-106 Editar escopo com histórico
 - **a)** Editar após a aprovação exige motivo (mín. 5 caracteres) e grava autor, data, valor antigo e novo. **b)** Permitido após a execução; mudar o previsto recalcula os status na mesma operação.
 - **c)** Valor do escopo só muda por Comercial ou Admin; com nota ativa, não pode ficar abaixo do já faturado. **d)** Escopo avulso, sem item de proposta, pode ser criado na OS com motivo.
